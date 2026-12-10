@@ -27,13 +27,17 @@ jobs:
             exit 1
           }
           echo "✅ Resposta: $response"
-          # Verifica se o banco está saudável
-          echo "$response" | grep -q '"database":"ok"' || {
-            echo "⚠️ Health check reportou banco com problema:"
-            echo "$response"
-            exit 1
-          }
-          echo "✅ Banco saudável e serviço ativo"
+          # Verifica se o banco está saudável (usa python para parsear JSON corretamente)
+          python3 -c "
+import json, sys
+data = json.loads('''$response''')
+if data.get('status') == 'healthy' and data.get('database') == 'ok':
+    print('✅ Banco saudável e serviço ativo')
+    sys.exit(0)
+else:
+    print('⚠️ Health check reportou problema:', data)
+    sys.exit(1)
+" || exit 1
 
       - name: Log success
         if: success()
