@@ -102,10 +102,11 @@ if ENVIRONMENT == 'production':
             # SSL obrigatório no Supabase (e em Render PostgreSQL)
             'OPTIONS': {
                 'sslmode': 'require',
-                # Desabilita server-side cursors para compatibilidade com PgBouncer (pooler)
-                # Necessário quando usa Session Pooler (porta 6543)
-                'DISABLE_SERVER_SIDE_CURSORS': True,
-            } if _is_supabase_pooler else {'sslmode': 'require'},
+            },
+            # Desabilita server-side cursors para compatibilidade com PgBouncer (pooler)
+            # Necessário quando usa Session Pooler (porta 6543)
+            # Esta é uma opção do Django, NÃO do psycopg2 — deve ficar fora de OPTIONS
+            'DISABLE_SERVER_SIDE_CURSORS': _is_supabase_pooler,
             # Pool de conexões:
             # - Direct connection (porta 5432): CONN_MAX_AGE=600 (pool persistente do Django)
             # - Pooler/Session (porta 6543): CONN_MAX_AGE=0 (PgBouncer gerencia o pool)
