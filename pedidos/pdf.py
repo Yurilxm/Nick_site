@@ -1,11 +1,11 @@
-from django.http import HttpResponse
+from django.http import HttpResponse, Http404
+from django.contrib.auth.decorators import login_required
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm
 from reportlab.lib import colors
 from reportlab.platypus import Table, TableStyle
 from reportlab.lib.colors import HexColor
-import os
 
 from .models import Pedido
 from produtos.models import Opcao, GrupoOpcao
@@ -23,8 +23,36 @@ WHITE = HexColor('#ffffff')
 BORDER = HexColor('#e8d5f0')
 
 
+def _mascarar_cpf(cpf: str) -> str:
+    """
+    Mascara CPF para exibição segura (LGPD).
+    Ex.: 123.456.789-00 -> ***.456.789-00
+    """
+    if not cpf:
+        return "—"
+    cpf_limpo = ''.join(filter(str.isdigit, str(cpf)))
+    if len(cpf_limpo) == 11:
+        # Mostra apenas os 4 últimos dígitos
+        return f"***.***.{cpf_limpo[6:9]}-{cpf_limpo[9:]}"
+    return cpf
+
+
+@login_required
 def gerar_ficha_pdf(request, pedido_id):
-    pedido = Pedido.objects.get(id=pedido_id)
+    """
+    Gera a ficha de produção em PDF.
+    Acesso restrito: apenas o dono do pedido ou staff (admin).
+    """
+    try:
+        pedido = Pedido.objects.select_related("usuario").prefetch_related(
+            "itens__produto", "itens__produto__imagens"
+        ).get(id=pedido_id)
+    except Pedido.DoesNotExist:
+        raise Http404("Pedido não encontrado.")
+
+    # Verificação de permissão: dono do pedido ou staff
+    if not (request.user.is_staff or pedido.usuario_id == request.user.id):
+        raise Http404("Pedido não encontrado.")
 
     response = HttpResponse(content_type="application/pdf")
     response["Content-Disposition"] = f'inline; filename="pedido_{pedido.id}.pdf"'
@@ -113,7 +141,9 @@ def gerar_ficha_pdf(request, pedido_id):
 
     campo("Nome", cliente_nome, 1.5 * cm, y)
     campo("E-mail", cliente_email, 10 * cm, y)
-    y -= 1 * cm
+    # CPF mascarado para LGPD
+    campo("CPF", _mascarar_cpf(pedido.cpf), 1.5 * cm, y - 1 * cm)
+    y -= 1.5 * cm
 
     # ==========================================
     # SEÇÃO: ENTREGA / RETIRADA

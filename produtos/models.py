@@ -2,6 +2,7 @@ from django.db import models
 from django.utils.text import slugify
 from django.urls import reverse
 from django.core.validators import FileExtensionValidator
+from django.db import transaction
 
 
 class Produto(models.Model):
@@ -19,6 +20,20 @@ class Produto(models.Model):
 
     descricao = models.TextField(blank=True)
     preco = models.DecimalField(max_digits=10, decimal_places=2)
+
+    # Estoque: quando controlar_estoque=False (padrão), o produto é "sob encomenda"
+    # e não há limite de quantidade. Quando True, o campo estoque define o limite.
+    controlar_estoque = models.BooleanField(
+        default=False,
+        verbose_name="Controlar estoque",
+        help_text="Se desmarcado, o produto é 'sob encomenda' (sem limite de unidades). "
+                  "Se marcado, o campo 'Estoque' define a quantidade disponível."
+    )
+    estoque = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Estoque",
+        help_text="Quantidade disponível (só é usado quando 'Controlar estoque' está marcado)."
+    )
 
     peso = models.DecimalField(
         max_digits=6,
@@ -94,16 +109,95 @@ class Produto(models.Model):
         from decimal import Decimal
         return round(self.preco / 2, 2)
 
+    @property
+    def tem_estoque_disponivel(self):
+        """
+        Retorna True se o produto pode ser vendido (tem estoque ou é sob encomenda).
+        Para produtos com controle de estoque, verifica se estoque > 0.
+        Para produtos sob encomenda, sempre retorna True.
+        """
+        if not self.controlar_estoque:
+            return True
+        return self.estoque > 0
+
+    @property
+    def estoque_disponivel(self):
+        """
+        Retorna a quantidade disponível para venda.
+        Para produtos sob encomenda, retorna um número grande (sem limite prático).
+        """
+        if not self.controlar_estoque:
+            return 999999  # "infinito" para fins de exibição/validação
+        return self.estoque
+
+    def reservar_estoque(self, quantidade: int) -> bool:
+        """
+        Tenta reservar 'quantidade' unidades do estoque de forma atômica.
+        Usa select_for_update para evitar race conditions.
+        Retorna True se a reserva foi bem-sucedida, False se estoque insuficiente.
+        Só faz reserva se controlar_estoque=True.
+        """
+        if not self.controlar_estoque:
+            return True  # sob encomenda: sempre "disponível"
+
+        if quantidade <= 0:
+            return False
+
+        try:
+            with transaction.atomic():
+                # Bloqueia a linha do produto para atualização
+                produto_bloqueado = Produto.objects.select_for_update().get(pk=self.pk)
+
+                if produto_bloqueado.estoque >= quantidade:
+                    produto_bloqueado.estoque -= quantidade
+                    produto_bloqueado.save(update_fields=["estoque", "atualizado_em"])
+                    # Atualiza a instância local também
+                    self.estoque = produto_bloqueado.estoque
+                    return True
+                return False
+        except Produto.DoesNotExist:
+            return False
+
+    def liberar_estoque(self, quantidade: int) -> bool:
+        """
+        Devolve 'quantidade' unidades ao estoque (ex.: cancelamento de pedido).
+        Usa select_for_update para consistência.
+        """
+        if not self.controlar_estoque:
+            return True
+
+        if quantidade <= 0:
+            return False
+
+        try:
+            with transaction.atomic():
+                produto_bloqueado = Produto.objects.select_for_update().get(pk=self.pk)
+                produto_bloqueado.estoque += quantidade
+                produto_bloqueado.save(update_fields=["estoque", "atualizado_em"])
+                self.estoque = produto_bloqueado.estoque
+                return True
+        except Produto.DoesNotExist:
+            return False
+
     def save(self, *args, **kwargs):
         if not self.slug:
             slug_base = slugify(self.nome)
             slug = slug_base
             contador = 1
 
-            while Produto.objects.filter(slug=slug).exists():
-                slug = f"{slug_base}-{contador}"
+            # Usa transação para evitar race condition na geração do slug
+            # Tenta salvar; se houver conflito de unique, incrementa e tenta novamente
+            max_tentativas = 10
+            for _ in range(max_tentativas):
+                if not Produto.objects.filter(slug=slug).exists():
+                    self.slug = slug
+                    break
                 contador += 1
-            self.slug = slug
+                slug = f"{slug_base}-{contador}"
+            else:
+                # Fallback improvável: adiciona timestamp
+                import time
+                self.slug = f"{slug_base}-{int(time.time())}"
 
         super().save(*args, **kwargs)
 

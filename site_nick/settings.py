@@ -12,7 +12,7 @@ DEBUG = config('DEBUG', cast=bool, default=False)
 
 ALLOWED_HOSTS = config(
     'ALLOWED_HOSTS',
-    default='localhost',
+    default='localhost,testserver',
     cast=lambda v: [s.strip() for s in v.split(',')]
 )
 CSRF_TRUSTED_ORIGINS = config(
@@ -73,6 +73,23 @@ WSGI_APPLICATION = 'site_nick.wsgi.application'
 
 ENVIRONMENT = config('ENVIRONMENT', default='development')
 
+# ================================================================
+# DATABASE CONFIGURATION — Supabase / Render PostgreSQL
+# ================================================================
+# Para Supabase, use a string de conexão do "Session Pooler" (PgBouncer)
+# Porta 6543 (pooler) em vez de 5432 (direct)
+# SSL é obrigatório no Supabase
+# DISABLE_SERVER_SIDE_CURSORS=True evita erros "cursor does not exist" com PgBouncer
+# CONN_MAX_AGE: 0 desabilita pooling do Django (PgBouncer já faz pooling)
+#   - Para Direct connection (porta 5432): CONN_MAX_AGE=600
+#   - Para Pooler/Session (porta 6543): CONN_MAX_AGE=0 (recomendado)
+#   - Para Transaction Pooler (porta 6543, modo transação): CONN_MAX_AGE=0 + DISABLE_SERVER_SIDE_CURSORS=True
+# ================================================================
+
+_db_host = config('DB_HOST', default='')
+_db_port = config('DB_PORT', cast=int, default=5432)
+_is_supabase_pooler = _db_host and 'pooler.supabase.com' in _db_host and _db_port == 6543
+
 if ENVIRONMENT == 'production':
     DATABASES = {
         'default': {
@@ -80,8 +97,19 @@ if ENVIRONMENT == 'production':
             'NAME': config('DB_NAME'),
             'USER': config('DB_USER'),
             'PASSWORD': config('DB_PASSWORD'),
-            'HOST': config('DB_HOST'),
-            'PORT': config('DB_PORT', cast=int),
+            'HOST': _db_host,
+            'PORT': _db_port,
+            # SSL obrigatório no Supabase (e em Render PostgreSQL)
+            'OPTIONS': {
+                'sslmode': 'require',
+                # Desabilita server-side cursors para compatibilidade com PgBouncer (pooler)
+                # Necessário quando usa Session Pooler (porta 6543)
+                'DISABLE_SERVER_SIDE_CURSORS': True,
+            } if _is_supabase_pooler else {'sslmode': 'require'},
+            # Pool de conexões:
+            # - Direct connection (porta 5432): CONN_MAX_AGE=600 (pool persistente do Django)
+            # - Pooler/Session (porta 6543): CONN_MAX_AGE=0 (PgBouncer gerencia o pool)
+            'CONN_MAX_AGE': config('DB_CONN_MAX_AGE', cast=int, default=0 if _is_supabase_pooler else 600),
         }
     }
 else:

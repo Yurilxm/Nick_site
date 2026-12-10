@@ -1,11 +1,22 @@
-import mercadopago
 import logging
-from django.conf import settings
 from decimal import Decimal, ROUND_HALF_UP
+from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
-sdk = mercadopago.SDK(settings.MERCADO_PAGO_ACCESS_TOKEN)
+
+def _get_mercadopago_sdk():
+    """
+    Inicializa o SDK do Mercado Pago de forma preguiçosa (lazy).
+    Evita falhas na importação do módulo quando a variável de ambiente
+    não está definida (ex.: testes, desenvolvimento sem credenciais).
+    """
+    access_token = getattr(settings, "MERCADO_PAGO_ACCESS_TOKEN", None)
+    if not access_token:
+        logger.warning("MERCADO_PAGO_ACCESS_TOKEN não configurado; gateway não funcionará.")
+        return None
+    import mercadopago
+    return mercadopago.SDK(access_token)
 
 
 def _extrair_nome(pedido):
@@ -40,6 +51,12 @@ class MercadoPagoGateway:
         """Garante valor com 2 casas decimais (padrão seguro)"""
         return Decimal(valor).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
+    def _get_sdk(self):
+        sdk = _get_mercadopago_sdk()
+        if sdk is None:
+            raise RuntimeError("Mercado Pago SDK não configurado (MERCADO_PAGO_ACCESS_TOKEN ausente).")
+        return sdk
+
     # =====================================
     # PIX
     # =====================================
@@ -68,10 +85,8 @@ class MercadoPagoGateway:
             "payer": payer,
         }
 
-        print("VALOR FINAL PIX:", valor)
-
         try:
-            payment = sdk.payment().create(payment_data)
+            payment = self._get_sdk().payment().create(payment_data)
             return payment.get("response", {})
         except Exception as e:
             logger.error(f"Erro ao criar PIX para pedido {pedido.id}: {e}")
@@ -99,7 +114,7 @@ class MercadoPagoGateway:
         }
 
         try:
-            payment = sdk.payment().create(payment_data)
+            payment = self._get_sdk().payment().create(payment_data)
             return payment.get("response", {})
         except Exception as e:
             logger.error(f"Erro ao criar pagamento com cartão para pedido {pedido.id}: {e}")
@@ -136,7 +151,7 @@ class MercadoPagoGateway:
         }
 
         try:
-            payment = sdk.payment().create(payment_data)
+            payment = self._get_sdk().payment().create(payment_data)
             return payment.get("response", {})
         except Exception as e:
             logger.error(f"Erro ao criar boleto para pedido {pedido.id}: {e}")
