@@ -31,27 +31,27 @@ jobs:
           export RESPONSE="$response"
           # Verifica se o banco está saudável (usa python com heredoc para parsear JSON corretamente)
           python3 - << 'PYEOF'
-            import json, sys, os
+          import json, sys, os
 
-            response = os.environ.get('RESPONSE', '')
-            if not response:
-                print("⚠️ Variável RESPONSE não definida")
-                sys.exit(1)
+          response = os.environ.get('RESPONSE', '')
+          if not response:
+              print("⚠️ Variável RESPONSE não definida")
+              sys.exit(1)
 
-            try:
-                data = json.loads(response)
-            except json.JSONDecodeError as e:
-                print(f"⚠️ Falha ao parsear JSON: {e}")
-                print(f"Resposta bruta: {response}")
-                sys.exit(1)
+          try:
+              data = json.loads(response)
+          except json.JSONDecodeError as e:
+              print(f"⚠️ Falha ao parsear JSON: {e}")
+              print(f"Resposta bruta: {response}")
+              sys.exit(1)
 
-            if data.get('status') == 'healthy' and data.get('database') == 'ok':
-                print('✅ Banco saudável e serviço ativo')
-                sys.exit(0)
-            else:
-                print('⚠️ Health check reportou problema:', data)
-                sys.exit(1)
-            PYEOF
+          if data.get('status') == 'healthy' and data.get('database') == 'ok':
+              print('✅ Banco saudável e serviço ativo')
+              sys.exit(0)
+          else:
+              print('⚠️ Health check reportou problema:', data)
+              sys.exit(1)
+          PYEOF
 
       - name: Log success
         if: success()
