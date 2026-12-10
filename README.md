@@ -1,249 +1,311 @@
-# Nick_site
+# Mimos da Nick — E-commerce Django
 
-## Visão Geral
+[![Django](https://img.shields.io/badge/Django-6.1-092E20?logo=django&logoColor=white)](https://www.djangoproject.com/)
+[![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Supabase](https://img.shields.io/badge/Supabase-Ready-3ECF8E?logo=supabase&logoColor=white)](https://supabase.com/)
+[![Tests](https://img.shields.io/badge/Tests-70%20passing-brightgreen)](https://github.com/)
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-O **Nick_site** é uma loja virtual completa desenvolvida para oferecer uma experiência de compra simples e segura para os clientes.
+E-commerce completo para **Mimos da Nick Personalizados** — loja de produtos personalizados artesanais. Desenvolvido com Django 6.1, preparado para produção no **Render** com banco **Supabase (PostgreSQL gerenciado)**, integração **Mercado Pago** (PIX, cartão, boleto), **Melhor Envio** para frete, **Cloudinary** para mídia e **Whitenoise** para estáticos.
 
-A plataforma permite:
+---
 
-* Navegar por um catálogo de produtos organizados em categorias.
-* Adicionar itens a um carrinho interativo.
-* Escolher entre receber o pedido em casa ou retirar no local.
-* Realizar pagamentos com confirmação instantânea.
-* Fazer login por código enviado por e-mail.
-* Acompanhar detalhadamente o status dos pedidos.
+## ✨ Destaques Técnicos
 
-## Tecnologias
+| Área | Implementação |
+|------|---------------|
+| **Concorrência & Estoque** | Reserva atômica com `select_for_update()`, modelo flexível: *sob encomenda* (`controlar_estoque=False`) vs *estoque controlado* (`estoque=N`) |
+| **Idempotência** | Webhook Mercado Pago com log deduplicado (`select_for_update`); checkout com lock de sessão (30s TTL) anti-duplo-clique |
+| **Segurança** | HMAC validation no webhook; antifraude no pedido; CPF mascarado (LGPD) no admin/PDF; `@staff_member_required` no painel ao vivo |
+| **Observabilidade** | Health check `/pedidos/health/` (`SELECT 1`); GitHub Actions keep-alive a cada 3 dias para Supabase free tier |
+| **Admin em tempo real** | Painel "Pedidos ao Vivo" no changelist do admin — polling 15s via `fetch()`, highlight visual de pedidos novos pagos |
+| **Connection Pooling** | Auto-detecta Supabase Pooler (PgBouncer porta 6543): `CONN_MAX_AGE=0`, `DISABLE_SERVER_SIDE_CURSORS=True`, `sslmode=require` |
+| **Testes** | 70 testes (pytest/Django TestCase) cobrindo: estoque, webhooks, checkout, PDF, admin, health check, live orders |
 
-* **Linguagem:** Python
-* **Framework Web:** Django
-* **Frontend:** HTML5, CSS3, JavaScript, Bootstrap 5, Remix Icon e Bootstrap Icons
-* **Integrações de serviços:**
+---
 
-  * **Mercado Pago:** processamento de pagamentos, Pix e Webhooks com assinatura de segurança.
-  * **Melhor Envio:** cálculo de frete e prazos de entrega.
-* **Geração de documentos:** biblioteca para renderização de comprovantes em PDF.
+## 🏗 Arquitetura
 
-## Funcionalidades
-
-### Autenticação e Gestão de Usuários (`app`)
-
-* Cadastro de novos usuários com verificação de e-mail por link/token seguro.
-* Autenticação via senha ou código de acesso temporário enviado por e-mail.
-* Fluxo de recuperação e redefinição de senha.
-* Gerenciamento completo do perfil, incluindo:
-
-  * Dados pessoais.
-  * CPF.
-  * Telefone.
-  * Endereço.
-
-### Catálogo de Produtos (`produtos`)
-
-* Listagem geral de produtos.
-* Filtragem por categorias.
-* Página detalhada do produto.
-* Controle de disponibilidade.
-* Validação de upload de imagens, permitindo apenas:
-
-  * JPG
-  * JPEG
-  * PNG
-  * WEBP
-
-### Carrinho de Compras e Checkout (`carrinho`)
-
-* Carrinho lateral interativo via AJAX.
-* Página dedicada para visualização do carrinho.
-* Adição, remoção e alteração da quantidade de itens.
-* Migração e associação automática do carrinho anônimo à conta do usuário após o login.
-* Suporte a duas modalidades de entrega:
-
-  * Cálculo de frete em tempo real via Melhor Envio.
-  * Retirada presencial na loja.
-* Validação dinâmica dos dados de envio e contato durante o checkout.
-
-### Pedidos e Pagamentos (`pedidos`)
-
-* Integração com o gateway de pagamentos Mercado Pago.
-* Suporte a pagamentos via Pix.
-* Cálculo de parcelamento.
-* Controle de expiração de pagamentos.
-* Validações de segurança e antifraude.
-* Processamento automatizado de notificações de pagamento via Webhooks.
-* Validação do segredo `MERCADO_PAGO_WEBHOOK_SECRET`.
-* Painel **Meus Pedidos** para histórico e acompanhamento dos pedidos.
-* Emissão e download de comprovantes de compra em formato PDF.
-
-### Notificações e Comunicação
-
-* Envio de e-mails transacionais para:
-
-  * Boas-vindas.
-  * Verificação de conta.
-  * Código de acesso.
-  * Recuperação de senha.
-  * Confirmação de pedidos.
-* Páginas institucionais informativas.
-
-## Segurança
-
-O projeto possui diversas medidas de segurança, incluindo:
-
-* Proteção **CSRF** em todos os formulários.
-* **SRI (Subresource Integrity)** para recursos externos carregados via CDN.
-* Escape de variáveis em JavaScript para prevenção de **XSS**.
-* Tratamento de erros sem exposição de informações internas.
-* Restrição de tipos de arquivos de imagem.
-* Validação de e-mail em formulários de marketing.
-
-## Estrutura do Projeto
-
-```text
+```
 Nick_site/
-├── app/
-│   └── Núcleo da aplicação, autenticação, perfil, tokens e páginas institucionais
-├── produtos/
-│   └── Catálogo, produtos, categorias e detalhes
-├── carrinho/
-│   └── Carrinho, cálculo de frete, checkout e retirada
-├── pedidos/
-│   └── Pedidos, pagamentos, webhooks, PDF e histórico
+├── app/                    # Autenticação, perfil, tokens, páginas institucionais
+├── carrinho/               # Carrinho AJAX, frete (Melhor Envio), checkout, retirada
+├── pedidos/                # Pedidos, pagamentos, webhooks, PDF, admin live orders
+├── produtos/               # Catálogo, categorias, estoque flexível, avaliações
+├── marketing/              # Newsletter, contatos, landing pages
+├── site_nick/              # Settings, wsgi, storage (Cloudinary), URLs root
+├── templates/              # Templates base + admin customizado (live orders)
+├── .github/workflows/      # keep-alive.yml (health check ping a cada 3 dias)
 ├── manage.py
 ├── requirements.txt
-├── .env.example
+├── requirements-dev.txt
+├── .env.example            # Documentado: Supabase Pooler / Direct / Render
 └── README.md
 ```
 
-### Principais Aplicações
+---
 
-* **`app/`** — Núcleo da aplicação, autenticação, perfil, tokens e páginas institucionais.
-* **`produtos/`** — Catálogo, modelos de produtos, categorias e detalhes.
-* **`carrinho/`** — Carrinho, cálculo de frete, checkout e retirada.
-* **`pedidos/`** — Pedidos, pagamentos, Webhooks, geração de PDF e histórico.
+## 🚀 Stack Principal
 
-## Instalação
+| Camada | Tecnologia |
+|--------|------------|
+| **Framework** | Django 6.1 (LTS) |
+| **Banco** | PostgreSQL 16 (Supabase gerenciado / Render) |
+| **Pooling** | PgBouncer (Supabase Session Pooler) + `CONN_MAX_AGE` adaptativo |
+| **Pagamentos** | Mercado Pago SDK (PIX, Cartão, Boleto) + Webhooks HMAC |
+| **Frete** | Melhor Envio API (cálculo assíncrono, cache em sessão) |
+| **Mídia** | Cloudinary (Storage backend customizado) |
+| **Estáticos** | Whitenoise `CompressedManifestStaticFilesStorage` |
+| **PDF** | ReportLab (ficha de produção LGPD-compliant) |
+| **Email** | SMTP (Gmail) com templates HTML |
+| **Deploy** | Render (Gunicorn + Whitenoise) + Supabase (DB) |
+| **CI/CD** | GitHub Actions (keep-alive, future: tests on PR) |
 
-### 1. Clone o repositório
+---
 
+## 🔐 Segurança & Compliance
+
+- **LGPD**: CPF mascarado (`***.***.789-00`) no admin Django e PDFs gerados
+- **Webhook Integrity**: Validação HMAC-SHA256 (`MERCADO_PAGO_WEBHOOK_SECRET`)
+- **Anti-Fraude**: Service dedicado validando pedido antes de confirmar pagamento
+- **Double-Click Protection**: Lock de sessão (30s) no checkout — retorna `429` se concorrente
+- **Admin Actions**: Transições de status validadas (`STATUS_TRANSICOES_VALIDAS`) + `transaction.atomic()`
+- **Headers**: `SECURE_PROXY_SSL_HEADER`, HSTS, CSP-ready, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_HTTPONLY`
+- **Auth**: Login por senha **ou** código por e-mail; verificação de e-mail obrigatória; reset de senha seguro
+
+---
+
+## 📦 Modelo de Estoque Flexível
+
+```python
+# produtos/models.py
+class Produto(models.Model):
+    controlar_estoque = models.BooleanField(default=True)  # True = estoque limitado
+    estoque = models.PositiveIntegerField(default=0)        # Ignorado se controlar_estoque=False
+
+    @property
+    def tem_estoque_disponivel(self):
+        if not self.controlar_estoque:
+            return True  # Sob encomenda: sempre permite
+        return self.estoque > 0
+
+    def reservar_estoque(self, qtd):
+        with transaction.atomic():
+            prod = Produto.objects.select_for_update().get(pk=self.pk)
+            if prod.controlar_estoque and prod.estoque < qtd:
+                raise ValidationError("Estoque insuficiente")
+            if prod.controlar_estoque:
+                prod.estoque -= qtd
+                prod.save(update_fields=["estoque"])
+```
+
+| Tipo | `controlar_estoque` | `estoque` | Comportamento |
+|------|---------------------|-----------|---------------|
+| **Sob encomenda** | `False` | `0` (ignorado) | Sempre permite compra; sem reserva |
+| **Estoque limitado** | `True` | `N > 0` | Reserva atômica (`select_for_update`); webhook `cancelled`/`chback_pending` libera estoque |
+
+---
+
+## 🩺 Health Check & Keep-Alive
+
+### Endpoint
+```
+GET /pedidos/health/
+```
+**Resposta saudável (200):**
+```json
+{
+  "status": "healthy",
+  "database": "ok",
+  "timestamp": "2026-12-10T16:11:54.062950+00:00"
+}
+```
+**Resposta degradada (503):** `"database": "error"`
+
+### GitHub Actions Keep-Alive
+Arquivo: `.github/workflows/keep-alive.yml`
+- Executa a cada **3 dias** (`0 3 */3 * *`)
+- Faz `curl` na `APP_HEALTH_URL` (secret do repo)
+- Valida `database: ok` no JSON
+- Impede pausa do **Supabase free tier** (pausa após 7 dias inativo)
+
+---
+
+## 📊 Painel de Pedidos ao Vivo (Admin)
+
+Acessível em `/admin/pedidos/pedido/` (apenas `is_staff=True`):
+
+- **Polling automático** a cada 15 segundos via `fetch()` nativo
+- **Filtra status relevantes**: `pago`, `em_producao`, `enviado`, `aguardando_pagamento`
+- **Highlight visual** (borda verde + badge) para pedidos **pagos há < 5 min** (`is_novo_pago`)
+- **Indicador "vivo"**: pulse verde animado no cabeçalho do painel
+- **Pausa inteligente**: para polling quando aba não visível (`visibilitychange`)
+- **Zero dependências**: vanilla JS + CSS inline no template admin customizado
+
+**Template:** `templates/admin/pedidos/pedido/change_list.html` (estende `admin/change_list.html`)
+
+---
+
+## 🛠 Instalação & Desenvolvimento
+
+### 1. Clone & Ambiente
 ```bash
 git clone <URL_DO_REPOSITORIO>
 cd Nick_site
-```
 
-### 2. Crie e ative um ambiente virtual
+# Windows
+python -m venv venv
+venv\Scripts\activate
 
-#### Linux/macOS
-
-```bash
+# Linux/macOS
 python3 -m venv venv
 source venv/bin/activate
 ```
 
-#### Windows
-
-```powershell
-python -m venv venv
-venv\Scripts\activate
-```
-
-### 3. Instale as dependências
-
+### 2. Dependências
 ```bash
 pip install -r requirements.txt
+# Dev (opcional): pip install -r requirements-dev.txt
 ```
 
-### 4. Configure as variáveis de ambiente
-
-Copie o arquivo de exemplo:
-
+### 3. Variáveis de Ambiente
 ```bash
 cp .env.example .env
+# Edite .env com suas credenciais (ver seção abaixo)
 ```
 
-No Windows, caso o comando `cp` não esteja disponível, copie o arquivo manualmente ou utilize:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Depois, preencha as variáveis necessárias no arquivo `.env`.
-
-### 5. Execute as migrações
-
+### 4. Banco & Migrações
 ```bash
 python manage.py migrate
-```
-
-### 6. Crie um superusuário
-
-```bash
 python manage.py createsuperuser
 ```
 
-## Configuração
-
-As principais variáveis de ambiente utilizadas pelo projeto estão listadas abaixo. Consulte o arquivo `.env.example` para a configuração completa.
-
-| Variável                      | Descrição                                                    |
-| ----------------------------- | ------------------------------------------------------------ |
-| `SECRET_KEY`                  | Chave secreta do Django                                      |
-| `ALLOWED_HOSTS`               | Hosts autorizados                                            |
-| `CSRF_TRUSTED_ORIGINS`        | Origens confiáveis para CSRF                                 |
-| `DB_NAME`                     | Nome do banco de dados                                       |
-| `DB_USER`                     | Usuário do banco de dados                                    |
-| `DB_PASSWORD`                 | Senha do banco de dados                                      |
-| `DB_HOST`                     | Host do banco de dados                                       |
-| `DB_PORT`                     | Porta do banco de dados                                      |
-| `MERCADO_PAGO_ACCESS_TOKEN`   | Token de acesso do Mercado Pago                              |
-| `MERCADO_PAGO_PUBLIC_KEY`     | Chave pública do Mercado Pago                                |
-| `MERCADO_PAGO_WEBHOOK_SECRET` | Segredo utilizado para validar Webhooks                      |
-| `MELHOR_ENVIO_TOKEN`          | Token de acesso do Melhor Envio                              |
-| `EMAIL_HOST`                  | Servidor SMTP                                                |
-| `EMAIL_PORT`                  | Porta do servidor SMTP                                       |
-| `EMAIL_USE_TLS`               | Define se o TLS será utilizado                               |
-| `EMAIL_HOST_USER`             | Usuário do servidor SMTP                                     |
-| `EMAIL_HOST_PASSWORD`         | Senha do servidor SMTP                                       |
-| `CLOUDINARY_CLOUD_NAME`       | Nome da conta Cloudinary                                     |
-| `CLOUDINARY_API_KEY`          | Chave da API do Cloudinary                                   |
-| `CLOUDINARY_API_SECRET`       | Segredo da API do Cloudinary                                 |
-| `LOJA_*`                      | Configurações relacionadas ao endereço da loja para retirada |
-
-> **Importante:** nunca versionar o arquivo `.env` ou expor tokens, senhas e chaves de API no repositório.
-
-## Uso
-
-### 1. Inicie o servidor de desenvolvimento
-
+### 5. Servidor Local
 ```bash
 python manage.py runserver
+# Loja: http://localhost:8000/
+# Admin: http://localhost:8000/admin/
 ```
 
-### 2. Acesse a aplicação
+---
 
-* **Loja:** `http://localhost:8000/`
-* **Painel administrativo:** `http://localhost:8000/admin/`
+## ⚙️ Variáveis de Ambiente (`.env`)
 
-## Testes
+Consulte **`.env.example`** para versão documentada completa.
 
-O projeto possui suítes de testes cobrindo funcionalidades de:
+| Variável | Obrigatória | Descrição |
+|----------|-------------|-----------|
+| `SECRET_KEY` | ✅ | Chave secreta Django (gere com `django.core.management.utils.get_random_secret_key()`) |
+| `DEBUG` | ✅ | `True` dev / `False` prod |
+| `ALLOWED_HOSTS` | ✅ | CSV: `localhost,127.0.0.1,seudominio.com,.onrender.com` |
+| `CSRF_TRUSTED_ORIGINS` | ✅ | CSV: `https://seudominio.com,https://*.onrender.com` |
+| `ENVIRONMENT` | ✅ | `development` ou `production` |
 
-* Autenticação.
-* Produtos.
-* Carrinho.
-* Pedidos.
-* Pagamentos.
-* Segurança.
+### Banco de Dados (Supabase **recomendado**)
 
-### Executar todos os testes
+| Variável | Pooler (porta 6543) | Direct (porta 5432) | Render PG |
+|----------|---------------------|---------------------|-----------|
+| `DB_HOST` | `aws-0-xxx.pooler.supabase.com` | `db.xxx.supabase.co` | `dpg-xxx.onrender.com` |
+| `DB_PORT` | `6543` | `5432` | `5432` |
+| `DB_NAME` | `postgres` | `postgres` | `seu_db` |
+| `DB_USER` | `postgres.xxx` | `postgres` | `seu_user` |
+| `DB_PASSWORD` | `sua_senha` | `sua_senha` | `sua_senha` |
+| `DB_CONN_MAX_AGE` | *(auto: 0)* | *(auto: 600)* | `600` |
+
+> **Detecção automática**: se `DB_HOST` contém `pooler.supabase.com` **e** `DB_PORT=6543`, o Django configura `CONN_MAX_AGE=0`, `DISABLE_SERVER_SIDE_CURSORS=True`, `sslmode=require`.
+
+### Integrações
+| Variável | Descrição |
+|----------|-----------|
+| `MERCADO_PAGO_ACCESS_TOKEN` | Token produção/teste (APP_USR-...) |
+| `MERCADO_PAGO_PUBLIC_KEY` | Chave pública (APP_USR-...) |
+| `MERCADO_PAGO_WEBHOOK_SECRET` | Segredo HMAC para validar webhooks |
+| `SITE_URL` | URL base (ex: `https://seudominio.com`) |
+| `MELHOR_ENVIO_TOKEN` | Token API Melhor Envio (sandbox/produção) |
+| `CEP_LOJA` | CEP origem para cálculo de frete |
+| `CLOUDINARY_CLOUD_NAME/KEY/SECRET` | Credenciais Cloudinary |
+| `EMAIL_HOST/PORT/USER/PASSWORD` | SMTP (Gmail: porta 587, TLS) |
+| `LOJA_*` | Endereço/referência para retirada na loja |
+
+### Keep-Alive
+| Variável | Descrição |
+|----------|-----------|
+| `APP_HEALTH_URL` | URL completa do health check (ex: `https://seudominio.com/pedidos/health/`) — **usada no GitHub Actions secret** |
+
+---
+
+## 🧪 Testes
 
 ```bash
+# Todos os testes (70)
 python manage.py test
-```
 
-### Executar testes de uma aplicação específica
-
-```bash
-python manage.py test app
+# Por app
+python manage.py test pedidos
+python manage.py test produtos
 python manage.py test carrinho
+python manage.py test app
+
+# Classes específicas
+python manage.py test pedidos.tests.NovosTestesCriticos
+python manage.py test pedidos.tests.HealthCheckTests
+python manage.py test pedidos.tests.LiveOrdersTests
+
+# Verboso
+python manage.py test -v 2
 ```
+
+### Cobertura de Testes (Resumo)
+| Módulo | Testes | Foco |
+|--------|--------|------|
+| `NovosTestesCriticos` | 10 | Double-click, estoque sob encomenda/limitado, webhook idempotência/cancel/chargeback, PDF auth, CPF masking |
+| `HealthCheckTests` | 2 | `/pedidos/health/` retorna 200 + `database:ok`; público sem auth |
+| `LiveOrdersTests` | 7 | Staff only; status relevantes; ordenação; campos JSON; `is_novo_pago` |
+| `PedidoTests` | 7 | Webhook aprovado/assinatura inválida/status não aprovado; retirada; PDF |
+| `PagamentoSincronizacaoTests` | 6 | Frete/sessão/etapas checkout |
+| `App/Produtos/Carrinho/Marketing` | 38 | Auth, catálogo, carrinho, newsletter, etc. |
+
+---
+
+## 🚀 Deploy no Render + Supabase
+
+### 1. Supabase (Banco)
+1. Crie projeto em [supabase.com](https://supabase.com)
+2. Settings → Database → **Session Pooler** (porta 6543)
+3. Copie: Host, Port, Database (`postgres`), User (`postgres.<ref>`), Password
+
+### 2. Render (Web Service)
+1. New → Web Service → Conecte repo GitHub
+2. Build Command: `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate --noinput`
+3. Start Command: `gunicorn site_nick.wsgi:application`
+4. Environment Variables → adicione todas do `.env` (use valores do Supabase pooler)
+5. **Adicione secret `APP_HEALTH_URL`** no GitHub Actions (Settings → Secrets → Actions)
+
+### 3. Primeira Migração no Supabase
+```bash
+# No shell do Render (ou local apontando pro Supabase via DATABASE_URL)
+python manage.py migrate --noinput
+```
+
+### 4. Validação Pós-Deploy
+- `https://seudominio.onrender.com/pedidos/health/` → `{"status":"healthy","database":"ok"}`
+- `/admin/pedidos/pedido/` → painel "Pedidos ao Vivo" funcional
+- GitHub Actions → "Keep-Alive" → Run workflow → ✅ passa
+
+---
+
+## 📄 Licença
+
+MIT License — uso livre para fins educacionais e comerciais.
+
+---
+
+## 👨‍💻 Autor
+
+**Yuri L X Miranda** — Desenvolvedor Full Stack  
+🔗 [GitHub](https://github.com/yurilxm) | 📧 mimosdanickpersonalizados@gmail.com
+
+---
+
+> **Mimos da Nick Personalizados** — Produtos únicos, feitos com dedicação, qualidade, carinho e atenção aos detalhes.

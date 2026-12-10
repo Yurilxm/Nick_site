@@ -1,0 +1,46 @@
+name: Keep-Alive / Health Check
+
+on:
+  schedule:
+    # Roda a cada 3 dias às 03:00 UTC (evita pausa do Supabase gratuito por inatividade)
+    - cron: '0 3 */3 * *'
+  workflow_dispatch:  # Permite execução manual via Actions tab
+
+jobs:
+  ping:
+    name: Ping Health Endpoint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping /health/ endpoint
+        run: |
+          set -euo pipefail
+          URL="${{ secrets.APP_HEALTH_URL }}"
+          if [ -z "$URL" ]; then
+            echo "❌ Secret APP_HEALTH_URL não configurada no repositório."
+            exit 1
+          fi
+          echo "🔄 Pingando: $URL"
+          response=$(curl -fsS --max-time 30 "$URL" 2>&1) || {
+            echo "❌ Falha ao acessar $URL"
+            echo "Resposta: $response"
+            exit 1
+          }
+          echo "✅ Resposta: $response"
+          # Verifica se o banco está saudável
+          echo "$response" | grep -q '"database":"ok"' || {
+            echo "⚠️ Health check reportou banco com problema:"
+            echo "$response"
+            exit 1
+          }
+          echo "✅ Banco saudável e serviço ativo"
+
+      - name: Log success
+        if: success()
+        run: echo "✅ Keep-alive concluído com sucesso em $(date -u)"
+
+      - name: Log failure
+        if: failure()
+        run: |
+          echo "❌ Keep-alive falhou em $(date -u)"
+          # Opcional: notificar via webhook/email se configurado

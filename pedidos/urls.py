@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import (parcelas_cartao, pedido_confirmado, pagamento, meus_pedidos, verificar_pagamento, pedido_detalhe, salvar_endereco)
+from .views import (parcelas_cartao, pedido_confirmado, pagamento, meus_pedidos, verificar_pagamento, pedido_detalhe, salvar_endereco, health_check, live_orders)
 from .webhooks.mercadopago_webhook import webhook_mercadopago
 from .pdf import gerar_ficha_pdf
 
@@ -15,4 +15,8 @@ urlpatterns = [
     path("verificar-pagamento/<int:pedido_id>/", verificar_pagamento, name="verificar_pagamento"),
     path("pedido/<int:pedido_id>/", pedido_detalhe, name="pedido_detalhe"),
     path("carrinho/salvar-endereco/", salvar_endereco, name="salvar_endereco"),
+    # Health check / Keep-alive (público)
+    path("health/", health_check, name="health_check"),
+    # Live Orders Dashboard (apenas staff)
+    path("admin/live-orders/", live_orders, name="live_orders"),
 ]
