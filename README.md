@@ -260,7 +260,7 @@ python manage.py test -v 2
 | Módulo | Testes | Foco |
 |--------|--------|------|
 | `NovosTestesCriticos` | 10 | Double-click, estoque sob encomenda/limitado, webhook idempotência/cancel/chargeback, PDF auth, CPF masking |
-| `HealthCheckTests` | 2 | `/health/` retorna 200 + `database:ok`; público sem auth |
+| `HealthCheckTests` | 2 | `/pedidos/health/` retorna 200 + `database:ok`; público sem auth |
 | `LiveOrdersTests` | 7 | Staff only; status relevantes; ordenação; campos JSON; `is_novo_pago` |
 | `PedidoTests` | 7 | Webhook aprovado/assinatura inválida/status não aprovado; retirada; PDF |
 | `PagamentoSincronizacaoTests` | 6 | Frete/sessão/etapas checkout |
@@ -308,4 +308,4 @@ MIT License — uso livre para fins educacionais e comerciais.
 
 ---
 
-> **Mimos da Nick Personalizados** — Produtos únicos, feitos com dedicação, qualidade, carinho e atenção aos detalhes! 💕
+> **Mimos da Nick Personalizados** — Produtos únicos, feitos com dedicação, qualidade, carinho e atenção aos detalhes.
