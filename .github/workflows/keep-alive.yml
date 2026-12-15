@@ -2,9 +2,8 @@ name: Keep-Alive / Health Check
 
 on:
   schedule:
-    # Roda a cada 3 dias às 03:00 UTC (evita pausa do Supabase gratuito por inatividade)
     - cron: '0 3 */3 * *'
-  workflow_dispatch:  # Permite execução manual via Actions tab
+  workflow_dispatch:
 
 jobs:
   ping:
@@ -17,7 +16,7 @@ jobs:
           set -euo pipefail
           URL="${{ secrets.APP_HEALTH_URL }}"
           if [ -z "$URL" ]; then
-            echo "❌ Secret APP_HEALTH_URL não configurada no repositório."
+            echo "Secret APP_HEALTH_URL nao configurada no repositorio."
             exit 1
           fi
 
@@ -25,65 +24,44 @@ jobs:
           CURL_TIMEOUT=120
           ATTEMPT=1
 
+          # Cria script Python temporario para validar JSON (evita problemas de quoting no YAML)
+          printf "import json, os, sys\nresp = os.environ.get('RESP', '')\nif not resp:\n    print('Variavel RESP nao definida')\n    sys.exit(1)\ntry:\n    data = json.loads(resp)\nexcept json.JSONDecodeError as e:\n    print('Falha ao parsear JSON: ' + str(e))\n    print('Resposta bruta: ' + resp)\n    sys.exit(1)\nif data.get('status') == 'healthy' and data.get('database') == 'ok':\n    print('Banco saudavel e servico ativo')\n    sys.exit(0)\nelse:\n    print('Health check reportou problema: ' + str(data))\n    sys.exit(1)\n" > /tmp/validate_health.py
+
           while [ $ATTEMPT -le $MAX_ATTEMPTS ]; do
-            echo "🔄 Tentativa $ATTEMPT/$MAX_ATTEMPTS - Pingando: $URL (timeout: ${CURL_TIMEOUT}s)"
-            
+            echo "Tentativa $ATTEMPT/$MAX_ATTEMPTS - Pingando: $URL (timeout: ${CURL_TIMEOUT}s)"
+
             response=$(curl -fsS --max-time "$CURL_TIMEOUT" "$URL" 2>&1) && {
-              echo "✅ Resposta recebida na tentativa $ATTEMPT"
-              export RESPONSE="$response"
-              
-              # Verifica se o banco está saudável (usa python com heredoc para parsear JSON corretamente)
-              python3 - << 'PYEOF'
-              import json, sys, os
+              echo "Resposta recebida na tentativa $ATTEMPT"
 
-              response = os.environ.get('RESPONSE', '')
-              if not response:
-                  print("⚠️ Variável RESPONSE não definida")
-                  sys.exit(1)
+              # Valida JSON usando script temporario
+              RESP="$response" python3 /tmp/validate_health.py
 
-              try:
-                  data = json.loads(response)
-              except json.JSONDecodeError as e:
-                  print(f"⚠️ Falha ao parsear JSON: {e}")
-                  print(f"Resposta bruta: {response}")
-                  sys.exit(1)
-
-              if data.get('status') == 'healthy' and data.get('database') == 'ok':
-                  print('✅ Banco saudável e serviço ativo')
-                  sys.exit(0)
-              else:
-                  print('⚠️ Health check reportou problema:', data)
-                  sys.exit(1)
-              PYEOF
-              
               PY_EXIT=$?
               if [ $PY_EXIT -eq 0 ]; then
-                echo "✅ Health check passou com sucesso na tentativa $ATTEMPT"
+                echo "Health check passou com sucesso na tentativa $ATTEMPT"
                 exit 0
               else
-                echo "⚠️ Health check falhou na validação JSON (tentativa $ATTEMPT)"
+                echo "Health check falhou na validacao JSON (tentativa $ATTEMPT)"
               fi
             } || {
-              echo "⚠️ Falha na requisição (tentativa $ATTEMPT): $response"
+              echo "Falha na requisicao (tentativa $ATTEMPT): $response"
             }
 
             if [ $ATTEMPT -lt $MAX_ATTEMPTS ]; then
-              echo "⏳ Aguardando 10s antes da próxima tentativa..."
+              echo "Aguardando 10s antes da proxima tentativa..."
               sleep 10
             fi
-            
+
             ATTEMPT=$((ATTEMPT + 1))
           done
 
-          echo "❌ Todas as $MAX_ATTEMPTS tentativas falharam após ${CURL_TIMEOUT}s cada"
+          echo "Todas as $MAX_ATTEMPTS tentativas falharam apos ${CURL_TIMEOUT}s cada"
           exit 1
 
       - name: Log success
         if: success()
-        run: echo "✅ Keep-alive concluído com sucesso em $(date -u)"
+        run: echo "Keep-alive concluido com sucesso em $(date -u)"
 
       - name: Log failure
         if: failure()
-        run: |
-          echo "❌ Keep-alive falhou em $(date -u)"
-          # Opcional: notificar via webhook/email se configurado
+        run: echo "Keep-alive falhou em $(date -u)"
