@@ -17,7 +17,7 @@ E-commerce completo para **Mimos da Nick Personalizados** — loja de produtos p
 |------|---------------|
 | **Concorrência & Estoque** | Reserva atômica com `select_for_update()`, modelo flexível: *sob encomenda* (`controlar_estoque=False`) vs *estoque controlado* (`estoque=N`) |
 | **Idempotência** | Webhook Mercado Pago com log deduplicado (`select_for_update`); checkout com lock de sessão (30s TTL) anti-duplo-clique |
-| **Segurança** | HMAC validation no webhook; antifraude no pedido; CPF mascarado (LGPD) no admin/PDF; `@staff_member_required` no painel ao vivo |
+| **Segurança** | HMAC validation no webhook; antifraude no pedido; CPF mascarado (LGPD) no admin/PDF; `@staff_member_required` no painel ao vivo; **Rate limiting** (`django-ratelimit`) em login, checkout, pagamento, webhooks, health check, live orders; **Logging LGPD** com `ScrubSensitiveFilter` (mascara senhas, tokens, CPF, cartões, PII); **Redis** obrigatório em produção para rate limiting (fallback gracioso sem Redis) |
 | **Observabilidade** | Health check `/pedidos/health/` (`SELECT 1`); GitHub Actions keep-alive a cada 3 dias para Supabase free tier |
 | **Admin em tempo real** | Painel "Pedidos ao Vivo" no changelist do admin — polling 15s via `fetch()`, highlight visual de pedidos novos pagos |
 | **Connection Pooling** | Auto-detecta Supabase Pooler (PgBouncer porta 6543): `CONN_MAX_AGE=0`, `DISABLE_SERVER_SIDE_CURSORS=True`, `sslmode=require` |
@@ -59,20 +59,24 @@ Nick_site/
 | **Estáticos** | Whitenoise `CompressedManifestStaticFilesStorage` |
 | **PDF** | ReportLab (ficha de produção LGPD-compliant) |
 | **Email** | SMTP (Gmail) com templates HTML |
+| **Rate Limiting** | `django-ratelimit` 4.1.0 (Redis backend em produção) |
 | **Deploy** | Render (Gunicorn + Whitenoise) + Supabase (DB) |
-| **CI/CD** | GitHub Actions (keep-alive, future: tests on PR) |
+| **CI/CD** | GitHub Actions (keep-alive com validação JSON sem heredoc, future: tests on PR) |
 
 ---
 
 ## 🔐 Segurança & Compliance
 
 - **LGPD**: CPF mascarado (`***.***.789-00`) no admin Django e PDFs gerados
-- **Webhook Integrity**: Validação HMAC-SHA256 (`MERCADO_PAGO_WEBHOOK_SECRET`)
+- **Logging LGPD**: `ScrubSensitiveFilter` em todos os logs — mascara senhas, tokens, CPF, cartões, e-mails, telefones, CEPs, JWTs, segredos Mercado Pago/Cloudinary/Supabase
+- **Rate Limiting**: `django-ratelimit` (4.1.0) em endpoints sensíveis — login (10/m IP), envio verificação (5/m IP), checkout/pagamento (20/m user), parcelas (60/m IP), webhook/health check (30/m IP), live orders (120/m user), busca/CEP (20-30/m IP)
+- **Webhook Integrity**: Validação HMAC-SHA256 (`MERCADO_PAGO_WEBHOOK_SECRET`) + idempotência por `payment_id`
 - **Anti-Fraude**: Service dedicado validando pedido antes de confirmar pagamento
 - **Double-Click Protection**: Lock de sessão (30s) no checkout — retorna `429` se concorrente
 - **Admin Actions**: Transições de status validadas (`STATUS_TRANSICOES_VALIDAS`) + `transaction.atomic()`
-- **Headers**: `SECURE_PROXY_SSL_HEADER`, HSTS, CSP-ready, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_HTTPONLY`
+- **Headers**: `SECURE_PROXY_SSL_HEADER`, HSTS (1 ano), SSL Redirect, Secure Cookies, `CSRF_COOKIE_HTTPONLY`, CSP-ready, Referrer-Policy, `X-Frame-Options: DENY`
 - **Auth**: Login por senha **ou** código por e-mail; verificação de e-mail obrigatória; reset de senha seguro
+- **Cache/Rate Limit Produção**: Redis (Managed Redis no Render) obrigatório para `atomic increment`; fallback gracioso sem Redis (rate limiting desabilitado, aviso no log)
 
 ---
 
@@ -126,8 +130,8 @@ GET /pedidos/health/
 ### GitHub Actions Keep-Alive
 Arquivo: `.github/workflows/keep-alive.yml`
 - Executa a cada **3 dias** (`0 3 */3 * *`)
-- Faz `curl` na `APP_HEALTH_URL` (secret do repo)
-- Valida `database: ok` no JSON
+- Faz `curl` na `APP_HEALTH_URL` (secret do repo) com **3 retries**, `timeout=120s`, pausa `10s` entre tentativas
+- Valida `database: ok` no JSON via script Python temporário (sem heredoc — evita erro de sintaxe no Actions)
 - Impede pausa do **Supabase free tier** (pausa após 7 dias inativo)
 
 ---
