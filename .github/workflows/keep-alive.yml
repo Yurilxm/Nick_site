@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Ping /health/ endpoint
+      - name: Ping /health/ endpoint with retries
         run: |
           set -euo pipefail
           URL="${{ secrets.APP_HEALTH_URL }}"
@@ -20,38 +20,63 @@ jobs:
             echo "❌ Secret APP_HEALTH_URL não configurada no repositório."
             exit 1
           fi
-          echo "🔄 Pingando: $URL"
-          response=$(curl -fsS --max-time 30 "$URL" 2>&1) || {
-            echo "❌ Falha ao acessar $URL"
-            echo "Resposta: $response"
-            exit 1
-          }
-          echo "✅ Resposta: $response"
-          # Exporta a resposta para o Python ler via variável de ambiente
-          export RESPONSE="$response"
-          # Verifica se o banco está saudável (usa python com heredoc para parsear JSON corretamente)
-          python3 - << 'PYEOF'
-          import json, sys, os
 
-          response = os.environ.get('RESPONSE', '')
-          if not response:
-              print("⚠️ Variável RESPONSE não definida")
-              sys.exit(1)
+          MAX_ATTEMPTS=3
+          CURL_TIMEOUT=120
+          ATTEMPT=1
 
-          try:
-              data = json.loads(response)
-          except json.JSONDecodeError as e:
-              print(f"⚠️ Falha ao parsear JSON: {e}")
-              print(f"Resposta bruta: {response}")
-              sys.exit(1)
+          while [ $ATTEMPT -le $MAX_ATTEMPTS ]; do
+            echo "🔄 Tentativa $ATTEMPT/$MAX_ATTEMPTS - Pingando: $URL (timeout: ${CURL_TIMEOUT}s)"
+            
+            response=$(curl -fsS --max-time "$CURL_TIMEOUT" "$URL" 2>&1) && {
+              echo "✅ Resposta recebida na tentativa $ATTEMPT"
+              export RESPONSE="$response"
+              
+              # Verifica se o banco está saudável (usa python com heredoc para parsear JSON corretamente)
+              python3 - << 'PYEOF'
+              import json, sys, os
 
-          if data.get('status') == 'healthy' and data.get('database') == 'ok':
-              print('✅ Banco saudável e serviço ativo')
-              sys.exit(0)
-          else:
-              print('⚠️ Health check reportou problema:', data)
-              sys.exit(1)
-          PYEOF
+              response = os.environ.get('RESPONSE', '')
+              if not response:
+                  print("⚠️ Variável RESPONSE não definida")
+                  sys.exit(1)
+
+              try:
+                  data = json.loads(response)
+              except json.JSONDecodeError as e:
+                  print(f"⚠️ Falha ao parsear JSON: {e}")
+                  print(f"Resposta bruta: {response}")
+                  sys.exit(1)
+
+              if data.get('status') == 'healthy' and data.get('database') == 'ok':
+                  print('✅ Banco saudável e serviço ativo')
+                  sys.exit(0)
+              else:
+                  print('⚠️ Health check reportou problema:', data)
+                  sys.exit(1)
+              PYEOF
+              
+              PY_EXIT=$?
+              if [ $PY_EXIT -eq 0 ]; then
+                echo "✅ Health check passou com sucesso na tentativa $ATTEMPT"
+                exit 0
+              else
+                echo "⚠️ Health check falhou na validação JSON (tentativa $ATTEMPT)"
+              fi
+            } || {
+              echo "⚠️ Falha na requisição (tentativa $ATTEMPT): $response"
+            }
+
+            if [ $ATTEMPT -lt $MAX_ATTEMPTS ]; then
+              echo "⏳ Aguardando 10s antes da próxima tentativa..."
+              sleep 10
+            fi
+            
+            ATTEMPT=$((ATTEMPT + 1))
+          done
+
+          echo "❌ Todas as $MAX_ATTEMPTS tentativas falharam após ${CURL_TIMEOUT}s cada"
+          exit 1
 
       - name: Log success
         if: success()
