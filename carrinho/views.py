@@ -10,6 +10,10 @@ from .models import ItemCarrinho
 from .services import obter_carrinho
 from carrinho.services.melhor_envio_service import calcular_frete_melhor_envio
 from carrinho.services.endereco_service import validar_endereco
+from django_ratelimit.decorators import ratelimit
+import logging
+
+logger = logging.getLogger('carrinho.views')
 
 
 # ============================================================
@@ -81,6 +85,7 @@ def validar_e_limpar_frete(request, carrinho):
 # ============================================================
 
 @require_POST
+@ratelimit(key='ip', rate='60/m', block=True)
 def adicionar_ao_carrinho(request, produto_id):
     carrinho = obter_carrinho(request)
     produto = get_object_or_404(Produto, id=produto_id)
@@ -89,6 +94,9 @@ def adicionar_ao_carrinho(request, produto_id):
         quantidade = int(request.POST.get("quantidade", 1))
         if quantidade < 1:
             quantidade = 1
+        # Limite razoável para evitar abuso
+        elif quantidade > 99:
+            quantidade = 99
     except (ValueError, TypeError):
         quantidade = 1
 
@@ -127,12 +135,15 @@ def adicionar_ao_carrinho(request, produto_id):
             opcoes=opcoes_escolhidas
         )
 
+    logger.info(f'Item adicionado ao carrinho: produto={produto_id}, qtd={quantidade}, ip={request.META.get("REMOTE_ADDR")}')
+
     if request.headers.get("x-requested-with") == "XMLHttpRequest":
         return JsonResponse({"status": "ok"})
     return redirect("carrinho:ver_carrinho")
 
 
 @require_POST
+@ratelimit(key='user_or_ip', rate='60/m', block=True)
 def remover_do_carrinho(request, item_id):
     carrinho = obter_carrinho(request)
     item = get_object_or_404(ItemCarrinho, id=item_id, carrinho=carrinho)
@@ -149,6 +160,7 @@ def remover_do_carrinho(request, item_id):
     return redirect("carrinho:ver_carrinho")
 
 
+@ratelimit(key='user_or_ip', rate='120/m', block=True)
 def ver_carrinho(request):
     carrinho = obter_carrinho(request)
     itens = carrinho.itens.select_related("produto")
@@ -170,15 +182,22 @@ def ver_carrinho(request):
 
 
 @require_POST
+@ratelimit(key='user_or_ip', rate='30/m', block=True)
 def limpar_frete(request):
     request.session.pop("frete", None)
     return JsonResponse({"status": "ok"})
 
 
 @require_POST
+@ratelimit(key='user_or_ip', rate='60/m', block=True)
 def aumentar_quantidade(request, item_id):
     carrinho = obter_carrinho(request)
     item = get_object_or_404(ItemCarrinho, id=item_id, carrinho=carrinho)
+
+    # Limite máximo de quantidade por item
+    if item.quantidade >= 99:
+        return JsonResponse({"status": "erro", "mensagem": "Quantidade máxima atingida."}, status=400)
+
     item.quantidade += 1
     item.save()
 
@@ -194,6 +213,7 @@ def aumentar_quantidade(request, item_id):
 
 
 @require_POST
+@ratelimit(key='user_or_ip', rate='60/m', block=True)
 def diminuir_quantidade(request, item_id):
     carrinho = obter_carrinho(request)
     item = get_object_or_404(ItemCarrinho, id=item_id, carrinho=carrinho)
@@ -221,6 +241,7 @@ def diminuir_quantidade(request, item_id):
     return redirect("carrinho:ver_carrinho")
 
 
+@ratelimit(key='user_or_ip', rate='120/m', block=True)
 def mini_carrinho_json(request):
     carrinho = obter_carrinho(request)
     itens = carrinho.itens.select_related("produto")
@@ -250,6 +271,7 @@ def mini_carrinho_json(request):
 
 
 @require_POST
+@ratelimit(key='ip', rate='20/m', block=True)
 def calcular_frete(request):
     cep = request.POST.get("cep", "").replace("-", "").strip()
     carrinho = obter_carrinho(request)
@@ -272,10 +294,12 @@ def calcular_frete(request):
         "prazo": melhor["prazo"],
         "transportadora": melhor["transportadora"],
     }
+    logger.info(f'Frete calculado: cep={cep}, ip={request.META.get("REMOTE_ADDR")}')
     return JsonResponse({"status": "ok", "opcoes": opcoes, "frete": request.session["frete"]})
 
 
 @require_POST
+@ratelimit(key='user_or_ip', rate='30/m', block=True)
 def selecionar_frete(request):
     import json
     data = json.loads(request.body)
@@ -290,6 +314,7 @@ def selecionar_frete(request):
 
 
 @login_required
+@ratelimit(key='user', rate='10/m', method='POST', block=True)
 def finalizar_compra(request):
     carrinho = obter_carrinho(request)
 
@@ -329,6 +354,7 @@ def finalizar_compra(request):
             }
             validar_e_limpar_frete(request, carrinho)
 
+        logger.info(f'Finalizar compra: user={request.user.id}, tipo={tipo_entrega}, ip={request.META.get("REMOTE_ADDR")}')
         return redirect("pedidos:pagamento")
 
     # GET

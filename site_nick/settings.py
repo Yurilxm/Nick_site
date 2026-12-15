@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'cloudinary',
+    'django_ratelimit',  # Rate limiting para proteção contra brute force
     'app',
     'produtos',
     'carrinho',
@@ -72,6 +73,73 @@ TEMPLATES = [
 WSGI_APPLICATION = 'site_nick.wsgi.application'
 
 ENVIRONMENT = config('ENVIRONMENT', default='development')
+
+# ================================================================
+# CACHE — Redis para produção (django-ratelimit requer atomic incr)
+# ================================================================
+# django-ratelimit precisa de cache com suporte a atomic increment (incr/decr).
+# Backends suportados: Redis, Memcached. DatabaseCache e LocMemCache NÃO funcionam.
+import sys
+import logging
+IS_TESTING = 'test' in sys.argv or 'pytest' in sys.modules
+
+if ENVIRONMENT == 'production':
+    # Render oferece Redis via variável REDIS_URL (Managed Redis)
+    redis_url = config('REDIS_URL', default='')
+    if redis_url:
+        # Redis disponível: rate limiting funcional completo
+        CACHES = {
+            'default': {
+                'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+                'LOCATION': redis_url,
+                'OPTIONS': {
+                    'ssl_cert_reqs': None,  # Render Redis pode não ter cert válido
+                },
+                'KEY_PREFIX': 'mimosdanick',
+            }
+        }
+    else:
+        # SEM Redis em produção: fallback para LocMemCache
+        # ATENÇÃO: rate limiting NÃO funcionará corretamente entre workers do gunicorn
+        # Para ativar rate limiting completo, provisione "Managed Redis" no Render
+        CACHES = {
+            'default': {
+                'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+                'LOCATION': 'mimosdanick-prod-fallback',
+            }
+        }
+        RATELIMIT_ENABLE = False
+        SILENCED_SYSTEM_CHECKS = ['django_ratelimit.E003', 'django_ratelimit.W001']
+        # Log de aviso visível no startup
+        logging.warning(
+            "⚠️  REDIS_URL não configurada em produção. "
+            "Rate limiting desabilitado (LocMemCache não é shared entre workers). "
+            "No Render: adicione 'Managed Redis' para ativar rate limiting completo."
+        )
+elif IS_TESTING:
+    # Testes: usar LocMemCache mas silenciar warnings do ratelimit
+    # (ratelimit não funciona plenamente sem Redis, mas testes não precisam de rate limiting real)
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'mimosdanick-test',
+        }
+    }
+    # Silenciar check do ratelimit em testes (não é erro crítico para test suite)
+    SILENCED_SYSTEM_CHECKS = ['django_ratelimit.E003', 'django_ratelimit.W001']
+    # Desabilitar rate limiting em testes para evitar flakiness
+    RATELIMIT_ENABLE = False
+else:
+    # Desenvolvimento: cache em memória local, rate limiting desabilitado
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'mimosdanick-dev',
+        }
+    }
+    RATELIMIT_ENABLE = False
+    # Silenciar check do ratelimit em dev (não bloqueia startup)
+    SILENCED_SYSTEM_CHECKS = ['django_ratelimit.E003', 'django_ratelimit.W001']
 
 # ================================================================
 # DATABASE CONFIGURATION — Supabase / Render PostgreSQL
@@ -143,11 +211,14 @@ LOGIN_REDIRECT_URL = 'home'
 LOGOUT_REDIRECT_URL = 'home'
 
 # ================================================================
-# SESSÃO
+# SESSÃO — Configuração segura (produção via DEBUG=False)
 # ================================================================
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 30  # 30 dias para "lembrar-me"
-
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'  # CSRF protection + permite links externos
+SESSION_COOKIE_SECURE = not DEBUG  # True em produção (HTTPS)
+SESSION_SAVE_EVERY_REQUEST = True  # Renova expiração a cada request autenticado
 
 # ENDEREÇO DA LOJA (usado na opção de retirada)
 LOJA_ENDERECO = {
@@ -200,10 +271,15 @@ STORAGES = {
 }
 
 CSRF_COOKIE_HTTPONLY = True
-SESSION_COOKIE_HTTPONLY = True
+CSRF_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SAMESITE = 'Lax'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
+# ================================================================
+# CABEÇALHOS DE SEGURANÇA (HTTP Security Headers)
+# ================================================================
+# Ativos apenas em produção (DEBUG=False)
 if not DEBUG:
     SECURE_BROWSER_XSS_FILTER = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
@@ -211,7 +287,105 @@ if not DEBUG:
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    SECURE_HSTS_SECONDS = 3600 # 1 hora para testes, aumente para 31536000 (1 ano) em produção
+    # HSTS: 1 ano (31536000) - ativar após validar que HTTPS funciona 100%
+    # Começar com valor menor (ex: 3600) e aumentar gradualmente
+    SECURE_HSTS_SECONDS = config('SECURE_HSTS_SECONDS', cast=int, default=31536000)
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True
     SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+
+# ================================================================
+# LOGGING — Estruturado, sem vazar dados sensíveis (LGPD)
+# ================================================================
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'verbose': {
+            'format': '{levelname} {asctime} {module} {process:d} {thread:d} {message}',
+            'style': '{',
+        },
+        'json': {
+            'format': '{"level": "%(levelname)s", "time": "%(asctime)s", "module": "%(module)s", "message": "%(message)s"}',
+        },
+        'security': {
+            'format': '[SECURITY] {levelname} {asctime} {module} {message}',
+            'style': '{',
+        },
+    },
+    'filters': {
+        'require_debug_false': {
+            '()': 'django.utils.log.RequireDebugFalse',
+        },
+        'require_debug_true': {
+            '()': 'django.utils.log.RequireDebugTrue',
+        },
+        # Filtro para remover dados sensíveis dos logs
+        'scrub_sensitive': {
+            '()': 'site_nick.log_filters.ScrubSensitiveFilter',
+        },
+    },
+    'handlers': {
+        'console': {
+            'level': 'INFO',
+            'filters': ['require_debug_true', 'scrub_sensitive'],
+            'class': 'logging.StreamHandler',
+            'formatter': 'verbose',
+        },
+        'console_prod': {
+            'level': 'WARNING',
+            'filters': ['require_debug_false', 'scrub_sensitive'],
+            'class': 'logging.StreamHandler',
+            'formatter': 'json',
+        },
+        'security_file': {
+            'level': 'WARNING',
+            'filters': ['scrub_sensitive'],
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': BASE_DIR / 'logs' / 'security.log',
+            'maxBytes': 1024 * 1024 * 5,  # 5 MB
+            'backupCount': 5,
+            'formatter': 'security',
+        },
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['console', 'console_prod'],
+            'level': 'INFO',
+            'propagate': True,
+        },
+        'django.security': {
+            'handlers': ['console_prod', 'security_file'],
+            'level': 'WARNING',
+            'propagate': False,
+        },
+        'django.request': {
+            'handlers': ['console_prod', 'security_file'],
+            'level': 'ERROR',
+            'propagate': False,
+        },
+        'pedidos.webhooks': {
+            'handlers': ['console_prod', 'security_file'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'pedidos.views': {
+            'handlers': ['console', 'console_prod'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'app.views': {
+            'handlers': ['console', 'console_prod'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+    'root': {
+        'handlers': ['console', 'console_prod'],
+        'level': 'INFO',
+    },
+}
+
+# Criar diretório de logs se não existir
+LOGS_DIR = BASE_DIR / 'logs'
+LOGS_DIR.mkdir(exist_ok=True)

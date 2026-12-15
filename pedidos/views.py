@@ -24,11 +24,14 @@ from pedidos.services.email_service import (
 )
 import logging
 from django.views.decorators.http import require_POST, require_GET
+from django.views.decorators.csrf import csrf_exempt
 from app.models import UserProfile
 from django.contrib.admin.views.decorators import staff_member_required
+from django_ratelimit.decorators import ratelimit
 
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger('pedidos.views')
+
 
 # Chave de sessão para prevenir cliques duplos no checkout
 CHECKOUT_LOCK_SESSION_KEY = "_checkout_lock"
@@ -109,6 +112,7 @@ def _salvar_dados_no_profile(user, endereco, cpf_limpo=None, telefone=None):
 
 
 @login_required
+@ratelimit(key='user', rate='20/m', method='POST', block=True)
 def pagamento(request):
     carrinho = obter_carrinho(request)
 
@@ -124,7 +128,7 @@ def pagamento(request):
     total_produtos = sum(item.subtotal for item in itens)
 
     endereco = request.session.get("endereco") or {}
-    
+
     if is_retirada:
         request.session.pop("frete", None)
         frete = None
@@ -154,6 +158,7 @@ def pagamento(request):
     if request.method == "POST":
         # Proteção contra cliques duplos / submissões repetidas
         if not _checkout_lock_acquire(request):
+            logger.warning(f'Checkout bloqueado (duplo clique): user={request.user.id}, ip={request.META.get("REMOTE_ADDR")}')
             return JsonResponse({
                 "status": "erro",
                 "mensagem": "Uma solicitação de pagamento já está em processamento. Aguarde um momento."
@@ -206,6 +211,7 @@ def pagamento(request):
                     pedido.status = "cancelado"
                     pedido.save()
                     request.session.pop("resumo_checkout", None)
+                    logger.warning(f'Antifraude bloqueou pedido: user={request.user.id}, motivo={motivo}')
                     return JsonResponse({
                         "status": "erro",
                         "mensagem": "Pedido não passou na validação de segurança."
@@ -216,6 +222,7 @@ def pagamento(request):
                     _salvar_dados_no_profile(request.user, endereco, telefone=whatsapp_retirada)
                     request.session.pop("resumo_checkout", None)
                     request.session.pop("frete", None)
+                    logger.info(f'Pedido PIX criado: pedido={pedido.id}, user={request.user.id}')
                     return render(request, "pedidos/pagamentos/pix.html", {
                         "pedido": pedido,
                         "pagamento": pagamento_obj,
@@ -227,6 +234,7 @@ def pagamento(request):
                     _salvar_dados_no_profile(request.user, endereco, cpf_limpo, telefone=whatsapp_retirada)
                     request.session.pop("resumo_checkout", None)
                     request.session.pop("frete", None)
+                    logger.info(f'Pedido Boleto criado: pedido={pedido.id}, user={request.user.id}')
                     return redirect(pagamento_obj.boleto_url)
 
                 if metodo == "cartao":
@@ -247,6 +255,7 @@ def pagamento(request):
                         request.session.pop("frete", None)
                         request.session.pop("tipo_entrega", None)
                         request.session.pop("whatsapp_retirada", None)
+                        logger.info(f'Pagamento cartão aprovado: pedido={pedido.id}, user={request.user.id}')
                         return redirect("pedidos:pedido_confirmado", pedido_id=pedido.id)
 
                     pedido.status = "aguardando_pagamento"
@@ -256,7 +265,7 @@ def pagamento(request):
             except ValidationError as e:
                 return JsonResponse({"status": "erro", "mensagem": str(e)}, status=400)
             except Exception:
-                logger.exception("Erro inesperado ao processar pedido")
+                logger.exception(f"Erro inesperado ao processar pedido: user={request.user.id}")
                 return JsonResponse({"status": "erro", "mensagem": "Erro interno. Tente novamente mais tarde."}, status=500)
         finally:
             # Sempre libera o lock ao final
@@ -289,6 +298,7 @@ def verificar_pagamento(request, pedido_id):
     return JsonResponse({"pago": pedido.status == "pago"})
 
 
+@ratelimit(key='ip', rate='60/m', block=True)
 def parcelas_cartao(request):
     valor = request.GET.get("valor", 0)
     bandeira = request.GET.get("bandeira", "")
@@ -319,6 +329,7 @@ def pedido_enviado(request, pedido_id):
 
 
 @require_POST
+@ratelimit(key='user', rate='30/m', block=True)
 def salvar_endereco(request):
     data = {
         "nome":        request.POST.get("nome"),
@@ -338,6 +349,7 @@ def salvar_endereco(request):
 # HEALTH CHECK / KEEP-ALIVE
 # ================================================================
 @require_GET
+@ratelimit(key='ip', rate='30/m', block=True)
 def health_check(request):
     """
     Endpoint leve para health check e keep-alive do banco (Supabase/Render).
@@ -365,6 +377,7 @@ def health_check(request):
 # ================================================================
 @staff_member_required
 @require_GET
+@ratelimit(key='user', rate='120/m', block=True)
 def live_orders(request):
     """
     Endpoint JSON para atualização ao vivo de pedidos no painel admin.
@@ -386,7 +399,7 @@ def live_orders(request):
         .filter(status__in=STATUS_RELEVANTES)
         .select_related("usuario")
         .prefetch_related("itens__produto")
-        .order_by("-criado_em")[:50]  # Limita a 50 mais recentes
+        .order_by("-criado_em", "-id")[:50]  # Limita a 50 mais recentes; -id como tiebreaker
     )
 
     data = []

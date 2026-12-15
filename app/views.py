@@ -8,6 +8,7 @@ from django.http import JsonResponse
 from django.shortcuts import render, redirect
 from django.urls import reverse, reverse_lazy
 from django.views.decorators.http import require_POST, require_GET
+from django.utils.decorators import method_decorator
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes, force_str
 
@@ -29,6 +30,10 @@ from django.contrib.auth.views import (
 from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 
+# 🔹 Rate Limiting - Proteção contra brute force
+from django_ratelimit.decorators import ratelimit
+from django_ratelimit.exceptions import Ratelimited
+
 # 🔹 Apps internos
 from produtos.models import Produto
 from carrinho.models import ItemCarrinho
@@ -38,10 +43,29 @@ from .utils import login_code
 
 from django.utils.http import url_has_allowed_host_and_scheme
 
+import logging
+logger = logging.getLogger('app.views')
+
+
+# ================================================================
+# RATE LIMIT HANDLER - Retorno amigável quando limite excedido
+# ================================================================
+def ratelimited_error(request, exception):
+    """Handler customizado para quando rate limit é excedido."""
+    logger.warning(f'Rate limit excedido: IP={request.META.get("REMOTE_ADDR")}, path={request.path}')
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return JsonResponse({
+            'status': 'erro',
+            'mensagem': 'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.'
+        }, status=429)
+    messages.error(request, 'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.', extra_tags='error')
+    return redirect(request.path)
+
 
 # =========================
 # LOGIN + CADASTRO
 # =========================
+@ratelimit(key='ip', rate='10/m', method='POST', block=True)
 def login_view(request):
     next_url = request.GET.get('next', '')
     if next_url:
@@ -82,10 +106,12 @@ def login_view(request):
                         item.save()
                 request.session['carrinho'] = {}
 
+                logger.info(f'Login bem-sucedido: user={user.id}, ip={request.META.get("REMOTE_ADDR")}')
                 messages.success(request, 'Login realizado com sucesso!', extra_tags='login')
                 redirect_url = request.session.pop('next_url', next_url or 'home')
                 return redirect(redirect_url)
             else:
+                logger.warning(f'Tentativa de login falhou: ip={request.META.get("REMOTE_ADDR")}')
                 active_tab = 'login'
                 form_register = RegisterForm()
 
@@ -109,6 +135,7 @@ def login_view(request):
 
                 send_verification_email(request, user)
 
+                logger.info(f'Cadastro realizado: user={user.id}, ip={request.META.get("REMOTE_ADDR")}')
                 messages.success(
                     request,
                     'Conta criada com sucesso! Verifique seu e-mail para confirmar o cadastro.',
@@ -127,6 +154,7 @@ def login_view(request):
     })
 
 
+@ratelimit(key='ip', rate='5/m', method='POST', block=True)
 def send_verification_email(request, user):
     token = EmailVerificationToken.create_token(user)
     uid = urlsafe_base64_encode(force_bytes(user.pk))
@@ -200,6 +228,7 @@ def verification_sent_view(request):
     return render(request, 'auth/verification_email.html', {'user_id': user_id})
 
 
+@ratelimit(key='ip', rate='3/h', method='POST', block=True)
 def resend_verification_view(request, user_id):
     try:
         user = User.objects.get(pk=user_id)
@@ -242,19 +271,23 @@ def home_view(request):
 def cadernetas_view(request):
     return render(request, 'pages/cadernetas.html')
 
+
 def contato_view(request):
     return render(request, 'pages/contato.html')
+
 
 def carrinho_view(request):
     return render(request, 'pages/carrinho.html')
 
 
 # =========================
-# CÓDIGO POR E-MAIL
+# CÓDIGO POR E-MAIL (Magic Link)
 # =========================
 def login_email_code_view(request):
     return render(request, 'auth/login_email_code.html')
 
+
+@ratelimit(key='ip', rate='3/h', method='POST', block=True)
 def send_login_code_view(request):
     next_url = request.GET.get('next')
     if next_url:
@@ -282,6 +315,7 @@ def send_login_code_view(request):
         email_msg.attach_alternative(mensagem_html, 'text/html')
         email_msg.send()
 
+        logger.info(f'Código de login enviado: email={email}, ip={request.META.get("REMOTE_ADDR")}')
         messages.success(
             request,
             'Se existir uma conta com esse e-mail, você receberá um código de acesso.',
@@ -290,6 +324,8 @@ def send_login_code_view(request):
         return redirect('login_code_confirm')
     return redirect('login')
 
+
+@ratelimit(key='ip', rate='10/m', method='POST', block=True)
 def login_code_confirm_view(request):
     if request.method == 'POST':
         code = request.POST.get('code')
@@ -347,6 +383,10 @@ class PasswordResetCustomView(PasswordResetView):
     html_email_template_name = 'emails/password_reset_email.html'
     success_url = reverse_lazy('password_reset_done')
 
+    @method_decorator(ratelimit(key='ip', rate='3/h', method='POST', block=True))
+    def dispatch(self, *args, **kwargs):
+        return super().dispatch(*args, **kwargs)
+
     def form_valid(self, form):
         messages.success(self.request, 'Se existir uma conta com esse e-mail, você receberá instruções para redefinir sua senha.', extra_tags='success')
         return super().form_valid(form)
@@ -355,8 +395,10 @@ class PasswordResetCustomView(PasswordResetView):
         messages.error(self.request, 'Informe um e-mail válido.', extra_tags='error')
         return super().form_invalid(form)
 
+
 class PasswordResetDoneCustomView(PasswordResetDoneView):
     template_name = 'auth/password_reset_done.html'
+
 
 class PasswordResetConfirmCustomView(PasswordResetConfirmView):
     template_name = 'auth/password_reset_confirm.html'
@@ -372,6 +414,7 @@ class PasswordResetConfirmCustomView(PasswordResetConfirmView):
         messages.success(self.request, 'Senha redefinida com sucesso! Faça login com sua nova senha.', extra_tags='success')
         return super().form_valid(form)
 
+
 class PasswordResetCompleteCustomView(PasswordResetCompleteView):
     template_name = 'auth/password_reset_complete.html'
 
@@ -380,6 +423,7 @@ class PasswordResetCompleteCustomView(PasswordResetCompleteView):
 # BUSCA
 # =========================
 @require_GET
+@ratelimit(key='ip', rate='30/m', block=True)
 def search_products_view(request):
     query = request.GET.get('q', '').strip()
     if not query:
@@ -425,20 +469,25 @@ def perfil_view(request):
 # =========================
 # BUSCAR CEP
 # =========================
+@ratelimit(key='ip', rate='20/m', block=True)
 def buscar_cep(request):
     cep = request.GET.get('cep', '').replace('.', '').replace('-', '')
     if len(cep) != 8:
         return JsonResponse({'erro': 'CEP inválido'})
-    response = requests.get(f'https://viacep.com.br/ws/{cep}/json/', timeout=5)
-    data = response.json()
-    if data.get('erro'):
-        return JsonResponse({'erro': 'CEP não encontrado'})
-    return JsonResponse({
-        'logradouro': data.get('logradouro', ''),
-        'bairro': data.get('bairro', ''),
-        'localidade': data.get('localidade', ''),
-        'uf': data.get('uf', '')
-    })
+    try:
+        response = requests.get(f'https://viacep.com.br/ws/{cep}/json/', timeout=5)
+        data = response.json()
+        if data.get('erro'):
+            return JsonResponse({'erro': 'CEP não encontrado'})
+        return JsonResponse({
+            'logradouro': data.get('logradouro', ''),
+            'bairro': data.get('bairro', ''),
+            'localidade': data.get('localidade', ''),
+            'uf': data.get('uf', '')
+        })
+    except requests.RequestException as e:
+        logger.error(f'Erro ao buscar CEP: {e}')
+        return JsonResponse({'erro': 'Erro ao consultar CEP'}, status=502)
 
 
 # =========================
