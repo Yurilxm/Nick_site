@@ -384,7 +384,7 @@ python manage.py test -v 2
 5. **Adicione os secrets `APP_HEALTH_URL` e `TAREFAS_TOKEN`** no GitHub Actions (Settings → Secrets → Actions)
 
 ### 3. Migrações
-O build command já aplica as migrações a cada deploy. Não é preciso rodar `migrate` à mão. As de cupom e banner não exigem nenhuma variável nova.
+O build command já aplica as migrações a cada deploy. Não é preciso rodar `migrate` à mão. As de cupom (`pedidos.0009`, `pedidos.0010`) e banner (`produtos.0014`) não exigem nenhuma variável nova.
 
 ### 4. Validação Pós-Deploy
 - `https://seudominio.onrender.com/pedidos/health/` → `{"status":"healthy","database":"ok"}`
