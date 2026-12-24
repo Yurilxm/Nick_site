@@ -1,11 +1,56 @@
-from django.db import models, transaction
+from decimal import Decimal
+
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
+from django.db import models, transaction
+from django.utils import timezone
 import logging
 import uuid
 
 logger = logging.getLogger(__name__)
 
 User = settings.AUTH_USER_MODEL
+
+# Pedido que não vale mais: libera estoque e cupom.
+STATUS_ENCERRADO = ("cancelado", "expirado")
+
+
+class Cupom(models.Model):
+    codigo = models.CharField(
+        max_length=30, unique=True, verbose_name="código",
+        validators=[RegexValidator(r"^[A-Z0-9]+$", "Use apenas letras sem acento e números.")],
+    )
+    percentual = models.DecimalField(
+        max_digits=4, decimal_places=2, verbose_name="desconto (%)",
+        validators=[MinValueValidator(Decimal("0.01")), MaxValueValidator(Decimal("90"))],
+        help_text="Aplicado sobre os produtos. O frete não recebe desconto.",
+    )
+    primeira_compra = models.BooleanField(
+        default=False, verbose_name="só na primeira compra",
+        help_text="Recusa contas que já tenham um pedido pago. Todo cupom vale uma vez por conta.",
+    )
+    ativo = models.BooleanField(default=True)
+    valido_ate = models.DateTimeField(
+        null=True, blank=True, verbose_name="válido até", help_text="Vazio = sem data para acabar."
+    )
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["codigo"]
+        verbose_name = "cupom"
+        verbose_name_plural = "cupons"
+
+    def __str__(self):
+        return self.codigo
+
+    @staticmethod
+    def normalizar(codigo):
+        return "".join((codigo or "").split()).upper()[:30]
+
+    @property
+    def vigente(self):
+        return self.ativo and (self.valido_ate is None or self.valido_ate > timezone.now())
 
 
 class Pedido(models.Model):
@@ -33,7 +78,13 @@ class Pedido(models.Model):
         blank=True
     )
 
+    # Valor final: produtos - desconto + frete (sem os 5% do Pix, que ficam em Pagamento.valor)
     total = models.DecimalField(max_digits=10, decimal_places=2)
+    cupom = models.ForeignKey(Cupom, on_delete=models.PROTECT, null=True, blank=True, related_name="pedidos")
+    desconto = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("0.00"), db_default=Decimal("0.00"),
+        verbose_name="desconto do cupom",
+    )
 
     # Endereço de entrega (opcional para retirada)
     cep_entrega = models.CharField(max_length=9, blank=True)
@@ -66,6 +117,27 @@ class Pedido(models.Model):
     )
 
     criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            # Garantia final contra uso duplo; cancelar ou expirar o pedido libera o cupom.
+            models.UniqueConstraint(
+                fields=["usuario", "cupom"],
+                condition=~models.Q(status__in=STATUS_ENCERRADO),
+                name="cupom_uma_vez_por_conta",
+            ),
+        ]
+
+    def clean(self):
+        # O admin não valida a restrição acima porque usuário e cupom são somente leitura.
+        if self.status not in STATUS_ENCERRADO and self.cupom_em_outro_pedido():
+            raise ValidationError("O cupom deste pedido já foi usado em outro pedido do mesmo cliente.")
+
+    def cupom_em_outro_pedido(self):
+        if not self.cupom_id or not self.usuario_id:
+            return False
+        return Pedido.objects.filter(usuario_id=self.usuario_id, cupom_id=self.cupom_id).exclude(
+            pk=self.pk).exclude(status__in=STATUS_ENCERRADO).exists()
 
     def save(self, *args, **kwargs):
         from pedidos.services.email_service import (
@@ -102,7 +174,17 @@ class Pedido(models.Model):
 
     @property
     def valor_frete(self):
-        return self.total - self.total_produtos
+        return self.total - self.total_produtos + self.desconto
+
+    @property
+    def valor_cobrado(self):
+        """O que foi enviado ao Mercado Pago (no Pix, já com os 5%)."""
+        valores = [p.valor for p in self.pagamentos.all() if p.valor is not None and p.status != "recusado"]
+        return valores[-1] if valores else self.total
+
+    @property
+    def desconto_pix(self):
+        return self.total - self.valor_cobrado
 
     @property
     def total_geral(self):
@@ -182,6 +264,9 @@ class Pagamento(models.Model):
         choices=STATUS_CHOICES,
         default="pendente"
     )
+
+    # Vazio em pagamentos anteriores a este campo
+    valor = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
 
     transaction_id = models.CharField(
         max_length=200,

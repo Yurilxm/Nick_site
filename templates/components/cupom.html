@@ -1,0 +1,26 @@
+{% load static l10n %}
+{# O desconto exibido vem do servidor; o navegador nunca o envia de volta. #}
+<link rel="stylesheet" href="{% static 'css/components/cupom.css' %}">
+
+<div class="cupom-box" id="cupom-box"
+     data-desconto="{{ desconto_cupom|default:0|unlocalize }}"
+     data-total="{{ total_id }}"
+     data-recarregar="{{ recarregar|default:'' }}"
+     data-url-aplicar="{% url 'carrinho:aplicar_cupom' %}"
+     data-url-remover="{% url 'carrinho:remover_cupom' %}">
+    <div class="cupom-form" id="cupom-form"{% if cupom %} hidden{% endif %}>
+        <label for="cupom-codigo">Cupom de desconto</label>
+        <div class="cupom-campos">
+            <input type="text" id="cupom-codigo" placeholder="Digite o cupom" maxlength="30"
+                   autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <button type="button" id="cupom-aplicar">Aplicar</button>
+        </div>
+    </div>
+    <div class="cupom-aplicado" id="cupom-aplicado"{% if not cupom %} hidden{% endif %}>
+        <span>Cupom <strong id="cupom-nome">{{ cupom.codigo }}</strong>
+            <button type="button" id="cupom-remover">Remover</button></span>
+        <span class="cupom-valor">- R$ <span id="cupom-valor">{% load moeda %}{{ desconto_cupom|default:0|moeda }}</span></span>
+    </div>
+    <p class="cupom-mensagem" id="cupom-mensagem" role="status"></p>
+</div>
+<script src="{% static 'js/cupom.js' %}"></script>

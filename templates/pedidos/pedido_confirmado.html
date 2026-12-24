@@ -78,10 +78,22 @@
                     <span>Frete</span>
                     <span>R$ {{ pedido.valor_frete|moeda }}</span>
                 </div>
+                {% if pedido.desconto %}
+                <div class="confirmado-linha">
+                    <span>Cupom{% if pedido.cupom %} {{ pedido.cupom.codigo }}{% endif %}</span>
+                    <span>- R$ {{ pedido.desconto|moeda }}</span>
+                </div>
+                {% endif %}
+                {% if pedido.desconto_pix %}
+                <div class="confirmado-linha">
+                    <span>Desconto Pix</span>
+                    <span>- R$ {{ pedido.desconto_pix|moeda }}</span>
+                </div>
+                {% endif %}
                 <div class="confirmado-divider"></div>
                 <div class="confirmado-linha total">
                     <span>Total pago</span>
-                    <span>R$ {{ pedido.total_geral|moeda }}</span>
+                    <span>R$ {{ pedido.valor_cobrado|moeda }}</span>
                 </div>
 
                 {% if pedido.cep_entrega %}

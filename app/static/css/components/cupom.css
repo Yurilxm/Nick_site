@@ -1,0 +1,79 @@
+.cupom-box {
+    padding: 12px 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-mid);
+}
+
+.checkout-card .cupom-box {
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+}
+
+.cupom-box [hidden] { display: none; }
+
+.cupom-form label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 700;
+}
+
+.cupom-campos {
+    display: flex;
+    gap: 8px;
+}
+
+.cupom-campos input {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 10px;
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    font-family: 'Nunito', sans-serif;
+    font-size: 16px; /* menor que isso o iPhone dá zoom ao tocar */
+    color: var(--text-dark);
+    text-transform: uppercase;
+}
+
+.cupom-campos input::placeholder { text-transform: none; font-size: 13px; }
+
+.cupom-campos button {
+    flex-shrink: 0;
+    min-height: 40px;
+    padding: 9px 14px;
+    border: none;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--baby-blue), var(--baby-lilac));
+    color: #4a3f5c;
+    font-family: 'Nunito', sans-serif;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.cupom-campos button:disabled { opacity: 0.6; cursor: wait; }
+
+.cupom-aplicado {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+
+.cupom-aplicado strong { color: var(--text-dark); overflow-wrap: anywhere; }
+
+.cupom-aplicado button {
+    padding: 8px 6px;
+    border: none;
+    background: none;
+    color: var(--text-mid);
+    font-size: 12px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.cupom-valor { color: #2e7d32; font-weight: 800; white-space: nowrap; }
+
+.cupom-mensagem { margin: 6px 0 0; font-size: 12px; color: #2e7d32; }
+.cupom-mensagem:empty { display: none; }
+.cupom-mensagem.erro { color: #b3261e; }

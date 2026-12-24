@@ -25,7 +25,7 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function atualizarTotal() {
-    const total = subtotalProdutos + valorFrete;
+    const total = subtotalProdutos - window.descontoCupom() + valorFrete;
     if (subtotalGeralEl) subtotalGeralEl.innerText = formatarMoeda(subtotalProdutos);
     if (totalGeralEl)    totalGeralEl.innerText    = formatarMoeda(total);
   }
@@ -103,7 +103,7 @@ document.addEventListener("DOMContentLoaded", function () {
     freteResultadoEl.style.display = "block";
   }
 
-  atualizarTotal();
+  if (totalGeralEl) atualizarTotal();
 
   // ==========================
   // CEP — MÁSCARA

@@ -1,4 +1,4 @@
-Olá {{ pedido.usuario.username }},
+{% load moeda %}Olá {{ pedido.usuario.username }},
 
 Seu pedido foi confirmado com sucesso!
 
@@ -10,6 +10,6 @@ Itens do pedido:
 - {{ item.quantidade }}x {{ item.produto.nome }}
 {% endfor %}
 
-Total: R$ {{ total }}
+Total: R$ {{ total|moeda }}
 
 Obrigado por comprar na Mimos da Nick!

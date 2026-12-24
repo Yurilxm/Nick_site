@@ -44,11 +44,15 @@ Remove-Item Env:ENVIRONMENT, Env:DEBUG, Env:DB_HOST
 Imagem que falha vira `sem-foto.svg` por `app/static/js/imagens.js`. Preço em template usa `|moeda`; ao ler preço da tela em JS, remova o ponto de milhar antes do `parseFloat`.
 Mudou CSS ou template da loja: rode `app.tests_responsivo` (precisa do Playwright).
 
-O estado do checkout (endereço, frete, tipo de entrega) fica na sessão, não no banco.
+Banner da home: arte larga em `app/static/imagens/`; arte de celular em `BannerCelular` (admin), com retorno à larga.
+
+O estado do checkout (endereço, frete, tipo de entrega, código do cupom) fica na sessão, não no banco.
 
 ## Regras de segurança
 
 - Preço e frete nunca vêm do navegador. Grave frete só por `registrar_frete()` em `carrinho/views.py`.
+- Cupom: a sessão guarda só o código. Validade e desconto saem de `pedidos/services/cupom_service.py`, e `criar_pedido()` confere de novo dentro da transação. Desconto só sobre produtos.
+- Total do pedido = produtos - `desconto` + frete. Para exibir o que foi cobrado use `pedido.valor_cobrado` (inclui os 5% do Pix); para o frete, `pedido.valor_frete`.
 - Pedido não pago que falha deve passar por `cancelar_pedido_sem_pagamento()`, que devolve o estoque uma única vez.
 - Para IP use `site_nick.client_ip.obter_ip`; `REMOTE_ADDR` no Render é o proxy.
 - Redirecione para URL do usuário só com `_destino_seguro()` em `app/views.py`.

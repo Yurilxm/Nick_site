@@ -4,7 +4,7 @@
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Supabase](https://img.shields.io/badge/Supabase-Ready-3ECF8E?logo=supabase&logoColor=white)](https://supabase.com/)
-[![Tests](https://img.shields.io/badge/Tests-171%20tests-brightgreen)](https://github.com/)
+[![Tests](https://img.shields.io/badge/Tests-230%2B%20tests-brightgreen)](https://github.com/)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](#-licença)
 
 E-commerce completo para **Mimos da Nick Personalizados** — loja de produtos personalizados artesanais. Desenvolvido com Django 6.1, preparado para produção no **Render** com banco **Supabase (PostgreSQL gerenciado)**, integração **Mercado Pago** (PIX, cartão, boleto), **Melhor Envio** para frete, **Cloudinary** para mídia e **Whitenoise** para estáticos.
@@ -21,7 +21,7 @@ E-commerce completo para **Mimos da Nick Personalizados** — loja de produtos p
 | **Observabilidade** | Health check `/pedidos/health/` (`SELECT 1`); GitHub Actions: keep-alive a cada 6 horas e expiração de PIX a cada 30 minutos |
 | **Admin em tempo real** | Painel "Pedidos ao Vivo" no changelist do admin — polling 15s via `fetch()`, highlight visual de pedidos novos pagos |
 | **Connection Pooling** | Auto-detecta Supabase Pooler (PgBouncer porta 6543): `CONN_MAX_AGE=0`, `DISABLE_SERVER_SIDE_CURSORS=True`, `sslmode=require` |
-| **Testes** | Mais de 180 testes (Django TestCase) cobrindo: estoque, webhooks, checkout, PIX, MFA, permissões, telas de acesso, PDF, health check e live orders |
+| **Testes** | Mais de 230 testes (Django TestCase) cobrindo: estoque, webhooks, checkout, PIX, cupom, MFA, permissões, telas de acesso, PDF, health check e live orders |
 
 ---
 
@@ -148,6 +148,36 @@ class Produto(models.Model):
 |------|---------------------|-----------|---------------|
 | **Sob encomenda** | `False` | `0` (ignorado) | Sempre permite compra; sem reserva |
 | **Estoque limitado** | `True` | `N > 0` | Reserva atômica (`select_for_update`); webhook `cancelled`/`charged_back` libera estoque |
+
+---
+
+## 🎟️ Cupons de Desconto
+
+Cadastre e altere em `/admin/` → **Pedidos → Cupons**. A migração `pedidos.0010` cria o `PRIMEIRACOMPRA` (5%, só na primeira compra) anunciado no banner; se ele já existir, nada muda.
+
+| Regra | Comportamento |
+|-------|---------------|
+| **Cálculo** | Sempre no servidor. O navegador envia apenas o código; o desconto incide sobre os produtos, nunca sobre o frete |
+| **Com Pix** | Os 5% do Pix são calculados depois do cupom. Produtos de R$ 100,00 sem frete: R$ 95,00 no cartão e R$ 90,25 no Pix |
+| **Uso único** | Uma vez por conta, garantido por uma restrição no banco (`cupom_uma_vez_por_conta`) |
+| **Primeira compra** | Recusado para contas com pedido pago, em produção, enviado ou entregue |
+| **Visitante** | Pode aplicar, mas a conta é conferida depois do login, que é obrigatório para comprar |
+| **Pedido não pago** | Pedido cancelado ou expirado libera o cupom |
+| **Troca de pagamento** | Se já havia um Pix com cupom, ele é cancelado no Mercado Pago antes da nova cobrança. Se não for possível cancelar, o cupom não vale na nova |
+
+O limite é por conta: quem criar outra conta com outro e-mail consegue usar o cupom de novo. O pedido guarda `cupom` e `desconto`, e `Pagamento.valor` guarda o valor enviado ao Mercado Pago. Para encerrar uma promoção, desmarque **ativo**; cupom já usado em pedido não pode ser excluído.
+
+---
+
+## 🖼️ Banners da Home no Celular
+
+Cadastre em `/admin/` → **Produtos → Banners da home para celular**, escolhendo qual dos três banners a arte substitui.
+
+- **Arte**: quadrada, 1080 × 1080 px (mínimo 750 × 750), JPG, PNG ou WebP, até 2 MB. O admin recusa outra proporção, para que nada seja cortado nem sobre espaço.
+- **Onde aparece**: telas de até 600 px. Nas maiores continua a arte larga (`app/static/imagens/banner1.jpg` a `banner3.jpg`).
+- **Sem arte, desativada ou fora do ar**: volta para a arte larga, inteira.
+- **Cadastre os três juntos**: misturar arte quadrada e larga faz o carrossel mudar de altura a cada troca.
+- **Trocar**: abra o banner e envie outra imagem.
 
 ---
 
@@ -332,6 +362,8 @@ python manage.py test -v 2
 | `pedidos/tests.py` | Webhook, estoque, PDF, health check, pedidos ao vivo |
 | `pedidos/tests_fluxos.py` | PIX, cartão, boleto, expiração, e-mail de envio, permissões, rate limit |
 | `pedidos/tests_seguranca.py` | Regressões de segurança: frete, pagamento, webhook, códigos, logs |
+| `pedidos/tests_cupom.py` | Cupom: cálculo no servidor, uso único, liberação, valor cobrado |
+| `produtos/tests_banner.py` | Arte de celular: cadastro, validação e volta à arte padrão |
 | `carrinho/tests.py`, `carrinho/tests_e2e.py` | Carrinho, sincronização do checkout e teste em navegador |
 | `produtos/tests.py` | Catálogo e avaliações |
 
@@ -352,13 +384,14 @@ python manage.py test -v 2
 5. **Adicione os secrets `APP_HEALTH_URL` e `TAREFAS_TOKEN`** no GitHub Actions (Settings → Secrets → Actions)
 
 ### 3. Migrações
-O build command já aplica as migrações a cada deploy. Não é preciso rodar `migrate` à mão.
+O build command já aplica as migrações a cada deploy. Não é preciso rodar `migrate` à mão. As de cupom e banner não exigem nenhuma variável nova.
 
 ### 4. Validação Pós-Deploy
 - `https://seudominio.onrender.com/pedidos/health/` → `{"status":"healthy","database":"ok"}`
 - `/admin/pedidos/pedido/` → pede MFA e mostra o painel "Pedidos ao Vivo"
 - GitHub Actions → "Keep-Alive / Health Check" e "Expirar PIX vencidos" → Run workflow → ✅ passam
-- Mercado Pago → Webhooks → "Simular notificação" → resposta aceita (exige `MERCADO_PAGO_WEBHOOK_SECRET`)
+- Mercado Pago → Webhooks → "Simular notificação" → resposta aceita (exige `MERCADO_PAGO_WEBHOOK_SECRET`, **ainda pendente em produção**)
+- `/admin/` → confira se há produtos ativos e se o cupom `PRIMEIRACOMPRA` está ativo
 
 ---
 

@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.conf import settings
 from django.utils import timezone
@@ -7,6 +8,12 @@ from pedidos.models import Pagamento
 from .gateways.mercadopago_gateway import MercadoPagoGateway
 
 gateway = MercadoPagoGateway()
+
+
+def valor_no_pix(total):
+    """Total com os 5% do Pix. A tela e a cobrança usam esta mesma conta."""
+    return (total * Decimal("0.95")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
 
 def pedido_ja_tem_pagamento_pendente(pedido):
     return Pagamento.objects.filter(
@@ -30,8 +37,6 @@ def criar_pagamento_pix(pedido, valor=None):
         valor = pedido.total
 
     # Cria o pagamento no gateway com o valor (que já pode ter desconto)
-    from decimal import Decimal, ROUND_HALF_UP
-
     valor = Decimal(valor).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     expira_em = timezone.now() + timedelta(minutes=settings.PIX_EXPIRACAO_MINUTOS)
@@ -47,6 +52,7 @@ def criar_pagamento_pix(pedido, valor=None):
     pagamento = Pagamento.objects.create(
         pedido=pedido,
         metodo="pix",
+        valor=valor,
         transaction_id=payment_id,
         qr_code=qr_code,
         qr_code_base64=qr_code_base64,
@@ -65,6 +71,7 @@ def criar_pagamento_boleto(pedido):
     pagamento = Pagamento.objects.create(
         pedido=pedido,
         metodo="boleto",
+        valor=pedido.total,
         transaction_id=payment_id,
         boleto_url=boleto_url
     )
@@ -81,6 +88,7 @@ def criar_pagamento_cartao(pedido, token, parcelas, bandeira):
     pagamento = Pagamento.objects.create(
         pedido=pedido,
         metodo="cartao",
+        valor=pedido.total,
         transaction_id=payment_id,
         status={"approved": "aprovado", "rejected": "recusado", "cancelled": "recusado"}.get(status, "pendente")
     )

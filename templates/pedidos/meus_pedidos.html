@@ -33,7 +33,7 @@
               {% else %}{{ pedido.status }}
               {% endif %}
             </span>
-            <span class="pedido-total">R$ {{ pedido.total|moeda }}</span>
+            <span class="pedido-total">R$ {{ pedido.valor_cobrado|moeda }}</span>
           </div>
         </div>
 
@@ -83,7 +83,7 @@
           {% endif %}
 
           <span class="pedido-total-final">
-            Total: <strong>R$ {{ pedido.total|moeda }}</strong>
+            Total: <strong>R$ {{ pedido.valor_cobrado|moeda }}</strong>
           </span>
 
           <div class="pedido-acoes">

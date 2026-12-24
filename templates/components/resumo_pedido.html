@@ -24,6 +24,7 @@
                 <span>R$ {{ frete.valor|moeda }}</span>
             </div>
 
+            {% if btn_confirmar %}
             <div style="padding: 12px 0; border-bottom: 1px solid var(--border);">
                 <button type="button" class="btn-alterar-frete" id="btn-alterar-frete">
                     Alterar frete
@@ -39,6 +40,7 @@
                     <div id="frete-resultado-checkout" style="display:none"></div>
                 </div>
             </div>
+            {% endif %}
         {% else %}
             <!-- Frete não calculado -->
             <div class="checkout-linha frete-pendente" id="linha-frete-pendente">
@@ -58,6 +60,8 @@
             </div>
             {% endif %}
         {% endif %}
+
+        {% include "components/cupom.html" with total_id="total-geral-checkout" %}
 
         <div class="checkout-divider"></div>
 

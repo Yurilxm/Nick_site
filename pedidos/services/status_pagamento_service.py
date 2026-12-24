@@ -4,7 +4,7 @@ import logging
 from django.db import transaction
 
 from carrinho.models import Carrinho
-from pedidos.models import Pagamento, Pedido
+from pedidos.models import STATUS_ENCERRADO as ENCERRADO, Pagamento, Pedido
 from pedidos.services.pedido_service import (
     cancelar_pedido_sem_pagamento,
     liberar_estoque_pedido,
@@ -15,7 +15,6 @@ logger = logging.getLogger(__name__)
 
 ESTORNADO = ("cancelled", "refunded", "charged_back", "chback_pending")
 AGUARDANDO = ("criado", "aguardando_pagamento")
-ENCERRADO = ("cancelado", "expirado")
 
 
 @transaction.atomic
@@ -34,9 +33,13 @@ def aplicar_status_mercadopago(pagamento, status_mp, status_cancelado="cancelado
         if pedido.status in ENCERRADO:
             # Pagou depois de expirar: o dinheiro entrou, então o pedido volta a valer.
             reservar_estoque_novamente(pedido)
+            if pedido.cupom_em_outro_pedido():
+                # O cupom liberado já foi usado de novo. O pagamento não pode ser recusado por isso.
+                logger.warning(f"Pedido {pedido.id} pago após expirar com cupom já usado em outro pedido")
+                pedido.cupom = None
         if pedido.status in AGUARDANDO + ENCERRADO:
             pedido.status = "pago"
-            pedido.save(update_fields=["status"])
+            pedido.save(update_fields=["status", "cupom"])
             carrinho = Carrinho.objects.filter(usuario=pedido.usuario_id, ativo=True).first() if pedido.usuario_id else None
             if carrinho:
                 carrinho.itens.all().delete()

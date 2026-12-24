@@ -7,6 +7,7 @@ CAPTURAS=pasta python manage.py test app.tests_responsivo
 import os
 import re
 import unittest
+from io import BytesIO
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -18,11 +19,12 @@ from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 
 from carrinho.models import Carrinho, ItemCarrinho
 from carrinho.tests_e2e import PLAYWRIGHT_AVAILABLE, STATIC_STORAGE_OVERRIDE
-from pedidos.models import Pagamento, Pedido, PedidoItem
-from produtos.models import Avaliacao, Categoria, GrupoOpcao, Opcao, Produto, ProdutoImagem
+from pedidos.models import Cupom, Pagamento, Pedido, PedidoItem
+from produtos.models import Avaliacao, BannerCelular, Categoria, GrupoOpcao, Opcao, Produto, ProdutoImagem
 
 if PLAYWRIGHT_AVAILABLE:
     from playwright.sync_api import sync_playwright
@@ -213,6 +215,68 @@ class ResponsivoTests(StaticLiveServerTestCase):
                 self.assertAlmostEqual(caixa["i"][1], caixa["tela"], delta=1)
                 self.assertAlmostEqual(caixa["i"][1] / caixa["i"][2], 1601 / 401, delta=0.05)
                 self.assertAlmostEqual(caixa["c"][1], caixa["i"][2], delta=1)
+
+    def test_banner_de_celular_troca_a_arte_sem_cortar(self):
+        BannerCelular.objects.create(posicao=1, imagem="banners/ok.png")
+        BannerCelular.objects.create(posicao=2, imagem="banners/fora-do-ar.png")
+        BannerCelular.objects.create(posicao=3, imagem="banners/desligado.png", ativo=False)
+        arte = BytesIO()
+        Image.new("RGB", (1080, 1080), "pink").save(arte, "PNG")
+        page = self.abrir("/")
+        page.route("**/banners/ok.png", lambda r: r.fulfill(body=arte.getvalue(), content_type="image/png"))
+        medir = """() => [...document.querySelectorAll('#carouselExampleDark .carousel-item')].map(item => {
+            document.querySelectorAll('#carouselExampleDark .carousel-item').forEach(e => e.classList.toggle('active', e === item))
+            const i = item.querySelector('img'), r = i.getBoundingClientRect()
+            const c = document.querySelector('#carouselExampleDark').getBoundingClientRect()
+            return {arte: i.currentSrc.split('/').pop(), largura: r.width, altura: r.height, sobra: c.height - r.height,
+                    tela: document.documentElement.clientWidth}
+        })"""
+        padrao = 401 / 1601
+        for largura, primeira in ((320, "ok.png"), (375, "ok.png"), (600, "ok.png"), (768, "banner1.jpg"), (1440, "banner1.jpg")):
+            with self.subTest(largura=largura):
+                page.set_viewport_size({"width": largura, "height": 740})
+                page.reload()
+                page.wait_for_function("[...document.querySelectorAll('#carouselExampleDark img')].every(i => i.complete && i.naturalWidth)")
+                b = page.evaluate(medir)
+                self.assertEqual([x["arte"] for x in b], [primeira, "banner2.jpg", "banner3.jpg"])
+                for x, proporcao in zip(b, (1 if primeira == "ok.png" else padrao, padrao, padrao)):
+                    self.assertAlmostEqual(x["largura"], x["tela"], delta=1)
+                    self.assertAlmostEqual(x["altura"], x["largura"] * proporcao, delta=1)
+                    self.assertAlmostEqual(x["sobra"], 0, delta=1)
+
+    def test_cupom_no_carrinho_no_checkout_e_no_pagamento(self):
+        Cupom.objects.get_or_create(codigo="PRIMEIRACOMPRA", defaults={"percentual": 5, "primeira_compra": True})
+        # 6 x 1.239,90 = 7.439,40; 5% = 371,97
+        for nome, url, total in (
+            ("carrinho", reverse("carrinho:ver_carrinho"), "#total-geral"),
+            ("checkout", reverse("carrinho:finalizar_compra"), "#total-geral-checkout"),
+        ):
+            with self.subTest(nome):
+                page = self.abrir(url, logado=True)
+                page.fill("#cupom-codigo", "errado")
+                page.click("#cupom-aplicar")
+                page.wait_for_selector("#cupom-mensagem.erro")
+                self.assertIn("7.439,40", page.inner_text(total))
+                page.fill("#cupom-codigo", "primeiracompra")
+                page.press("#cupom-codigo", "Enter")
+                page.wait_for_selector("#cupom-aplicado", state="visible")
+                self.assertIn("371,97", page.inner_text("#cupom-valor"))
+                self.assertIn("7.067,43", page.inner_text(total))
+                self.assertTrue(page.url.endswith(url))
+                self.conferir(page, f"cupom_{nome}")
+                if nome == "checkout":
+                    page.locator("label:has(input[name=tipo_entrega][value=retirada])").click()
+                    self.assertIn("7.067,43", page.inner_text(total))
+                page.reload()
+                self.assertIn("7.067,43", page.inner_text(total))
+                page.goto(self.live_server_url + reverse("pedidos:pagamento"))
+                self.assertIn("7.067,43", page.inner_text("#total-geral-checkout"))
+                self.assertIn("6.714,06", page.inner_text(".pix-valores"))
+                self.assertEqual(page.locator("#btn-confirmar, #btn-calcular-frete-checkout").count(), 0)  # só funcionam no checkout
+                self.conferir(page, f"cupom_pagamento_{nome}")
+                page.click("#cupom-remover")
+                page.wait_for_selector("#cupom-form", state="visible")
+                self.assertIn("7.439,40", page.inner_text("#total-geral-checkout"))
 
     def test_setas_e_indicadores_do_banner(self):
         page = self.abrir("/")

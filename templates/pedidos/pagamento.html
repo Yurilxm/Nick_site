@@ -38,7 +38,7 @@
                         <p class="pix-desc">Pague com Pix e ganhe 5% de desconto! Válido por <strong>30 minutos</strong>.</p>
                         <div class="pix-valores">
                             <div class="linha">
-                                <span>Subtotal</span>
+                                <span>Total sem Pix</span>
                                 <strong>R$ {{ total_geral|moeda }}</strong>
                             </div>
 
@@ -151,7 +151,7 @@
 
         <!-- RESUMO -->
         <div class="pagamento-resumo">
-            {% include "components/resumo_pedido.html" with is_retirada=is_retirada %}
+            {% include "components/resumo_pedido.html" with is_retirada=is_retirada recarregar="1" %}
             <a href="{% url 'carrinho:finalizar_compra' %}" class="btn-voltar-pagamento">
                 ← Voltar ao pedido
             </a>

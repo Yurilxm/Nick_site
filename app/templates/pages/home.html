@@ -13,13 +13,22 @@
             </div>
             <div class="carousel-inner">
                 <div class="carousel-item active" data-bs-interval="5000">
-                    <img src="{% static 'imagens/banner1.jpg' %}" class="d-block w-100" width="1601" height="401" alt="Seja bem-vindo! Aqui você encontra papelaria, encadernação, cartonagem e sublimação">
+                    <picture{% if banners_celular.1 %} class="tem-celular"{% endif %}>
+                        {% if banners_celular.1 %}<source media="(max-width: 600px)" srcset="{{ banners_celular.1 }}">{% endif %}
+                        <img src="{% static 'imagens/banner1.jpg' %}" class="d-block w-100" width="1601" height="401" alt="Seja bem-vindo! Aqui você encontra papelaria, encadernação, cartonagem e sublimação">
+                    </picture>
                 </div>
                 <div class="carousel-item" data-bs-interval="5000">
-                    <img src="{% static 'imagens/banner2.jpg' %}" class="d-block w-100" width="1601" height="401" alt="Compre e ganhe 5% de desconto com o cupom PRIMEIRACOMPRA">
+                    <picture{% if banners_celular.2 %} class="tem-celular"{% endif %}>
+                        {% if banners_celular.2 %}<source media="(max-width: 600px)" srcset="{{ banners_celular.2 }}">{% endif %}
+                        <img src="{% static 'imagens/banner2.jpg' %}" class="d-block w-100" width="1601" height="401" alt="Compre e ganhe 5% de desconto com o cupom PRIMEIRACOMPRA">
+                    </picture>
                 </div>
                 <div class="carousel-item" data-bs-interval="5000">
-                    <img src="{% static 'imagens/banner3.jpg' %}" class="d-block w-100" width="1601" height="401" alt="Pix com 5% de desconto ou 2x sem juros no cartão de crédito">
+                    <picture{% if banners_celular.3 %} class="tem-celular"{% endif %}>
+                        {% if banners_celular.3 %}<source media="(max-width: 600px)" srcset="{{ banners_celular.3 }}">{% endif %}
+                        <img src="{% static 'imagens/banner3.jpg' %}" class="d-block w-100" width="1601" height="401" alt="Pix com 5% de desconto ou 2x sem juros no cartão de crédito">
+                    </picture>
                 </div>
             </div>
             <button class="carousel-control-prev" type="button" data-bs-target="#carouselExampleDark" data-bs-slide="prev">

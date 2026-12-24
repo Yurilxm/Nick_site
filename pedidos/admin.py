@@ -1,7 +1,9 @@
 from django.contrib import admin
 from django.contrib import messages
 from django.db import transaction
-from .models import Pedido, PedidoItem, Pagamento
+from django.db.models import Count, Q
+from .models import Cupom, Pedido, PedidoItem, Pagamento
+from pedidos.services.cupom_service import STATUS_COMPRADO
 from produtos.models import Opcao, Categoria
 from django.utils.html import format_html, format_html_join
 from django.urls import reverse
@@ -122,6 +124,8 @@ class PedidoAdmin(admin.ModelAdmin):
     readonly_fields = (
         "usuario",
         "total",
+        "cupom",
+        "desconto",
         "criado_em",
         "cpf_mascarado",
         "ficha_producao",
@@ -361,6 +365,29 @@ class PedidoAdmin(admin.ModelAdmin):
         return super().changelist_view(request, extra_context=extra_context)
 
 
+@admin.register(Cupom)
+class CupomAdmin(admin.ModelAdmin):
+    list_display = ("codigo", "percentual", "primeira_compra", "ativo", "valido_ate", "pedidos_pagos")
+    list_filter = ("ativo", "primeira_compra")
+    search_fields = ("codigo",)
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        if "codigo" in form.base_fields:
+            # "primeiracompra" digitado em minúsculas vira o código padronizado
+            form.base_fields["codigo"].to_python = Cupom.normalizar
+        return form
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(
+            _pagos=Count("pedidos", filter=Q(pedidos__status__in=STATUS_COMPRADO))
+        )
+
+    @admin.display(description="pedidos pagos")
+    def pedidos_pagos(self, obj):
+        return obj._pagos
+
+
 @admin.register(Pagamento)
 class PagamentoAdmin(admin.ModelAdmin):
 
@@ -369,6 +396,7 @@ class PagamentoAdmin(admin.ModelAdmin):
         "pedido",
         "metodo",
         "status",
+        "valor",
         "criado_em",
     )
 
@@ -383,7 +411,7 @@ class PagamentoAdmin(admin.ModelAdmin):
 
     # Registro financeiro: só o gateway/webhook altera.
     readonly_fields = (
-        "pedido", "metodo", "status", "transaction_id", "idempotency_key",
+        "pedido", "metodo", "status", "valor", "transaction_id", "idempotency_key",
         "qr_code", "qr_code_base64", "boleto_url", "pix_expira_em", "criado_em",
     )
 

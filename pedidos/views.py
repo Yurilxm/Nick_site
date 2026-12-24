@@ -6,6 +6,7 @@ from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required, permission_required
 from django.conf import settings
+from django.contrib import messages
 from django.http import JsonResponse, HttpResponse
 from django.core.exceptions import ValidationError
 from django.db import connection
@@ -22,10 +23,18 @@ from pedidos.services.pagamento_service import (
     criar_pagamento_pix,
     criar_pagamento_boleto,
     criar_pagamento_cartao,
+    valor_no_pix,
 )
 from pedidos.services.antifraude_service import validar_pedido_com_motivo
 from pedidos.services.parcelamento_service import obter_parcelas
-from pedidos.services.pagamento_expiracao_service import expirar_pix_vencidos
+from pedidos.services.pagamento_expiracao_service import expirar_pix_vencidos, liberar_cupom_reservado
+from pedidos.services.cupom_service import (
+    SESSAO_CUPOM,
+    CupomInvalido,
+    calcular_desconto,
+    cupom_da_sessao,
+    remover_da_sessao,
+)
 import logging
 from django.views.decorators.http import require_POST, require_GET
 from django.views.decorators.csrf import csrf_exempt
@@ -57,14 +66,15 @@ def _checkout_lock_release(carrinho):
     Carrinho.objects.filter(pk=carrinho.pk).update(checkout_em=None)
 
 
-def _impressao_compra(request, carrinho, frete):
+def _impressao_compra(request, carrinho, frete, cupom, desconto):
     """Resumo do que está sendo comprado, para reconhecer um reenvio do mesmo pedido."""
     itens = [
         [i.produto_id, i.quantidade, str(i.produto.preco), i.opcoes]
         for i in carrinho.itens.select_related("produto").order_by("id")
     ]
     dados = [itens, frete.get("valor"), request.session.get("tipo_entrega"),
-             request.session.get("endereco"), request.session.get("whatsapp_retirada")]
+             request.session.get("endereco"), request.session.get("whatsapp_retirada"),
+             cupom.codigo if cupom else None, str(desconto)]
     return hashlib.sha256(json.dumps(dados, sort_keys=True).encode()).hexdigest()
 
 
@@ -159,10 +169,16 @@ def pagamento(request):
         frete = request.session.get("frete")
 
     valor_frete = Decimal(frete["valor"]) if frete and not is_retirada else Decimal("0.00")
-    total_geral = total_produtos + valor_frete
+    tinha_cupom = SESSAO_CUPOM in request.session
+    cupom = cupom_da_sessao(request)
+    if tinha_cupom and not cupom and request.method == "POST":
+        # O valor na tela do cliente mudou: ele precisa ver o novo antes de pagar.
+        return redirect("pedidos:pagamento")
+    desconto_cupom = calcular_desconto(cupom, total_produtos)
+    total_geral = total_produtos - desconto_cupom + valor_frete
 
-    desconto_pix = total_geral * Decimal("0.05")
-    total_com_desconto = total_geral - desconto_pix
+    total_com_desconto = valor_no_pix(total_geral)
+    desconto_pix = total_geral - total_com_desconto
 
     profile, _ = UserProfile.objects.get_or_create(user=request.user)
     cpf_formatado = formatar_cpf_para_exibicao(profile.cpf)
@@ -211,11 +227,18 @@ def pagamento(request):
             if metodo not in ("pix", "boleto", "cartao"):
                 return JsonResponse({"status": "erro", "mensagem": "Forma de pagamento inválida."}, status=400)
 
-            impressao = _impressao_compra(request, carrinho, frete_sessao)
+            impressao = _impressao_compra(request, carrinho, frete_sessao, cupom, desconto_cupom)
             if metodo == "pix":
                 existente = _pix_reaproveitavel(request, impressao)
                 if existente:
                     return _render_pix(request, existente)
+
+            if cupom:
+                ja_pago = liberar_cupom_reservado(request.user, cupom)
+                if ja_pago:
+                    remover_da_sessao(request)
+                    messages.info(request, "Seu pedido anterior já estava pago. Nenhuma nova cobrança foi feita.")
+                    return redirect("pedidos:pedido_confirmado", pedido_id=ja_pago.id)
 
             pedido = None
             try:
@@ -225,6 +248,7 @@ def pagamento(request):
                     frete=frete_sessao if not is_retirada else {},
                     endereco=endereco,
                     cpf=cpf_limpo,
+                    cupom=cupom,
                 )
                 pedido.status = "aguardando_pagamento"
 
@@ -247,7 +271,7 @@ def pagamento(request):
                     }, status=400)
 
                 if metodo == "pix":
-                    pagamento_obj = criar_pagamento_pix(pedido, valor=pedido.total * Decimal("0.95"))
+                    pagamento_obj = criar_pagamento_pix(pedido, valor=valor_no_pix(pedido.total))
                     _salvar_dados_no_profile(request.user, endereco, telefone=whatsapp_retirada)
                     request.session.pop("resumo_checkout", None)
                     # O frete fica na sessão: sem ele, recarregar viraria outra compra.
@@ -280,6 +304,7 @@ def pagamento(request):
                         request.session.pop("frete", None)
                         request.session.pop("tipo_entrega", None)
                         request.session.pop("whatsapp_retirada", None)
+                        remover_da_sessao(request)
                         logger.info(f'Pagamento cartão aprovado: pedido={pedido.id}, user={request.user.id}')
                         return redirect("pedidos:pedido_confirmado", pedido_id=pedido.id)
 
@@ -287,6 +312,10 @@ def pagamento(request):
                         cancelar_pedido_sem_pagamento(pedido)
                     return redirect("pedidos:pagamento")
 
+            except CupomInvalido as e:
+                logger.info(f"Cupom recusado no pagamento: user={request.user.id}")
+                remover_da_sessao(request, e.messages[0])
+                return redirect("pedidos:pagamento")
             except ValidationError as e:
                 return JsonResponse({"status": "erro", "mensagem": str(e)}, status=400)
             except Exception:
@@ -304,11 +333,12 @@ def pagamento(request):
         "total_produtos":      total_produtos,
         "frete":               frete if not is_retirada else None,
         "total_geral":         total_geral,
+        "cupom":               cupom,
+        "desconto_cupom":      desconto_cupom,
         "desconto_pix":        desconto_pix,
         "total_com_desconto":  total_com_desconto,
         "mp_public_key":       settings.MERCADO_PAGO_PUBLIC_KEY,
         "etapa":               3,
-        "btn_confirmar":       True,
         "cpf":                 cpf_formatado,
         "is_retirada":         is_retirada,
     })
@@ -340,7 +370,7 @@ def meus_pedidos(request):
         Pedido.objects
         .filter(usuario=request.user)
         .order_by("-criado_em")
-        .prefetch_related("itens", "itens__produto", "itens__produto__imagens")
+        .prefetch_related("itens", "itens__produto", "itens__produto__imagens", "pagamentos")
     )
     return render(request, "pedidos/meus_pedidos.html", {"pedidos": pedidos})
 

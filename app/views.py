@@ -39,7 +39,7 @@ from django_ratelimit.decorators import ratelimit
 from django_ratelimit.exceptions import Ratelimited
 
 # 🔹 Apps internos
-from produtos.models import Produto
+from produtos.models import BannerCelular, Produto
 from carrinho.models import ItemCarrinho
 from .models import UserProfile, LoginCode, EmailVerificationToken
 from .forms import RegisterForm, LoginForm, PerfilForm
@@ -273,7 +273,9 @@ def home_view(request):
     canecas = Produto.objects.filter(ativo=True, categoria__slug='canecas').order_by('-id').prefetch_related("categoria")[:8]
     agendas = Produto.objects.filter(ativo=True, categoria__slug='agendas').order_by('-id').prefetch_related("categoria")[:8]
     sublimacao = Produto.objects.filter(ativo=True, categoria__slug='sublimacao').order_by('-id').prefetch_related("categoria")[:8]
+    banners_celular = {str(b.posicao): b.imagem.url for b in BannerCelular.objects.filter(ativo=True)}
     return render(request, 'pages/home.html', {
+        'banners_celular': banners_celular,
         'canecas': canecas,
         'agendas': agendas,
         'sublimacao': sublimacao,

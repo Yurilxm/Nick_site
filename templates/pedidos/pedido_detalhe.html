@@ -52,7 +52,9 @@
   <div class="pedido-total-box">
     <p><span>Subtotal produtos</span> <span>R$ {{ pedido.total_produtos|moeda }}</span></p>
     <p><span>Frete</span> <span>R$ {{ pedido.valor_frete|moeda }}</span></p>
-    <h3><span>Total</span> <span>R$ {{ pedido.total_geral|moeda }}</span></h3>
+    {% if pedido.desconto %}<p><span>Cupom{% if pedido.cupom %} {{ pedido.cupom.codigo }}{% endif %}</span> <span>- R$ {{ pedido.desconto|moeda }}</span></p>{% endif %}
+    {% if pedido.desconto_pix %}<p><span>Desconto Pix</span> <span>- R$ {{ pedido.desconto_pix|moeda }}</span></p>{% endif %}
+    <h3><span>Total</span> <span>R$ {{ pedido.valor_cobrado|moeda }}</span></h3>
   </div>
 
   <!-- Rastreamento (base futura) -->

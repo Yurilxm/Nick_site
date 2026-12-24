@@ -10,6 +10,9 @@ from .models import ItemCarrinho
 from .services import obter_carrinho
 from carrinho.services.melhor_envio_service import calcular_frete_melhor_envio
 from carrinho.services.endereco_service import validar_endereco
+from pedidos.services.cupom_service import (
+    SESSAO_CUPOM, buscar_cupom, calcular_desconto, cupom_da_sessao, motivo_recusa, remover_da_sessao,
+)
 from django_ratelimit.decorators import ratelimit
 import json
 import logging
@@ -213,15 +216,51 @@ def ver_carrinho(request):
     total_produtos = calcular_total_produtos(carrinho)
     frete = request.session.get("frete")
     valor_frete = Decimal(frete["valor"]) if frete else Decimal("0.00")
-    total_geral = total_produtos + valor_frete
+    cupom = cupom_da_sessao(request)
+    desconto_cupom = calcular_desconto(cupom, total_produtos)
+    total_geral = total_produtos - desconto_cupom + valor_frete
 
     return render(request, "carrinho/carrinho.html", {
+        "cupom": cupom,
+        "desconto_cupom": desconto_cupom,
         "carrinho": carrinho,
         "itens": itens,
         "total_produtos": total_produtos,
         "frete": frete,
         "total_geral": total_geral,
     })
+
+
+@require_POST
+@ratelimit(key='user_or_ip', rate='10/m', block=True)
+def aplicar_cupom(request):
+    """Recebe só o código; o desconto da resposta é calculado aqui e serve apenas para a tela."""
+    carrinho = obter_carrinho(request)
+    if not carrinho.itens.exists():
+        return JsonResponse({"status": "erro", "mensagem": "Carrinho vazio."}, status=400)
+
+    cupom = buscar_cupom(request.POST.get("codigo", ""))
+    motivo = motivo_recusa(cupom, request.user)
+    if motivo:
+        return JsonResponse({"status": "erro", "mensagem": motivo}, status=400)
+
+    request.session[SESSAO_CUPOM] = cupom.codigo
+    mensagem = "Cupom aplicado."
+    if cupom.primeira_compra and not request.user.is_authenticated:
+        mensagem = "Cupom aplicado. A primeira compra será conferida quando você entrar na sua conta."
+    return JsonResponse({
+        "status": "ok",
+        "mensagem": mensagem,
+        "codigo": cupom.codigo,
+        "desconto": str(calcular_desconto(cupom, calcular_total_produtos(carrinho))),
+    })
+
+
+@require_POST
+@ratelimit(key='user_or_ip', rate='30/m', block=True)
+def remover_cupom(request):
+    remover_da_sessao(request)
+    return JsonResponse({"status": "ok", "mensagem": "Cupom removido.", "codigo": "", "desconto": "0.00"})
 
 
 @require_POST
@@ -445,7 +484,9 @@ def finalizar_compra(request):
             endereco = {**endereco, "cep": frete.get("cep", "")}
 
     valor_frete = Decimal(frete["valor"]) if frete else Decimal("0.00")
-    total_geral = total_produtos + valor_frete
+    cupom = cupom_da_sessao(request)
+    desconto_cupom = calcular_desconto(cupom, total_produtos)
+    total_geral = total_produtos - desconto_cupom + valor_frete
 
     whatsapp_salvo = request.session.get("whatsapp_retirada") or profile.telefone or ""
 
@@ -454,6 +495,8 @@ def finalizar_compra(request):
         "total_produtos":      total_produtos,
         "frete":               frete,
         "total_geral":         total_geral,
+        "cupom":               cupom,
+        "desconto_cupom":      desconto_cupom,
         "endereco":            endereco,
         "etapa":               2,
         "tipo_entrega_sessao": tipo_entrega_sessao,

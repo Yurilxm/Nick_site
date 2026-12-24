@@ -12,6 +12,13 @@
             img.remove()
             return
         }
+        // Arte de celular fora do ar: volta para o banner padrão
+        const banner = img.closest("picture.tem-celular")
+        if (banner) {
+            banner.classList.remove("tem-celular")
+            banner.querySelector("source").remove()
+            return
+        }
         img.dataset.semFoto = "1"
         img.src = semFoto
     }, true)

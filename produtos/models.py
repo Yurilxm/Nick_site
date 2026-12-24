@@ -372,3 +372,30 @@ class ImagemSobre(models.Model):
 
     def __str__(self):
         return f"Imagem Sobre #{self.id}"
+
+
+class BannerCelular(models.Model):
+    """Arte própria para celular de um banner da home. Sem ela, vale a arte padrão."""
+
+    POSICOES = [
+        (1, "Banner 1 (boas-vindas)"),
+        (2, "Banner 2 (cupom)"),
+        (3, "Banner 3 (Pix e cartão)"),
+    ]
+
+    posicao = models.PositiveSmallIntegerField(choices=POSICOES, unique=True, verbose_name="banner")
+    imagem = models.ImageField(
+        upload_to="banners/",
+        max_length=500,
+        validators=[FileExtensionValidator(allowed_extensions=['jpg', 'jpeg', 'png', 'webp'])],
+        help_text="Imagem quadrada, 1080 x 1080 px (mínimo 750 x 750), até 2 MB.",
+    )
+    ativo = models.BooleanField(default=True, help_text="Desmarque para voltar à arte padrão.")
+
+    class Meta:
+        ordering = ["posicao"]
+        verbose_name = "Banner da home para celular"
+        verbose_name_plural = "Banners da home para celular"
+
+    def __str__(self):
+        return self.get_posicao_display()

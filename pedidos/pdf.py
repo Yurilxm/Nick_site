@@ -260,13 +260,17 @@ def gerar_ficha_pdf(request, pedido_id):
     # ==========================================
     # SEÇÃO: TOTAIS
     # ==========================================
-    if y < 5 * cm:
+    # Uma linha a mais para cada desconto que houver
+    descontos = [("Cupom:", pedido.desconto), ("Desconto Pix:", pedido.desconto_pix)]
+    descontos = [(nome, valor) for nome, valor in descontos if valor]
+    total_box_height = (3.5 + 0.7 * len(descontos)) * cm
+
+    if y < total_box_height + 2 * cm:
         c.showPage()
         y = height - 2 * cm
 
     y -= 0.3 * cm
 
-    total_box_height = 3.5 * cm
     c.setFillColor(HexColor('#fdf0f6'))
     c.roundRect(width - 9 * cm, y - total_box_height, 7.5 * cm, total_box_height, 8, fill=1, stroke=0)
     c.setStrokeColor(BORDER)
@@ -274,8 +278,8 @@ def gerar_ficha_pdf(request, pedido_id):
     c.roundRect(width - 9 * cm, y - total_box_height, 7.5 * cm, total_box_height, 8, fill=0, stroke=1)
 
     ty = y - 0.8 * cm
-    total_produtos = sum(item.subtotal for item in pedido.itens.all())
-    valor_frete = pedido.total - total_produtos
+    total_produtos = pedido.total_produtos
+    valor_frete = pedido.valor_frete
 
     c.setFillColor(TEXT_MID)
     c.setFont("Helvetica", 10)
@@ -295,6 +299,15 @@ def gerar_ficha_pdf(request, pedido_id):
     else:
         c.drawRightString(width - 2 * cm, ty, f"R$ {valor_frete:.2f}" if valor_frete > 0 else "A calcular")
 
+    for nome, valor in descontos:
+        ty -= 0.7 * cm
+        c.setFillColor(TEXT_MID)
+        c.setFont("Helvetica", 10)
+        c.drawString(width - 8.5 * cm, ty, nome)
+        c.setFillColor(TEXT_DARK)
+        c.setFont("Helvetica-Bold", 10)
+        c.drawRightString(width - 2 * cm, ty, f"- R$ {valor:.2f}")
+
     ty -= 0.4 * cm
     c.setStrokeColor(BORDER)
     c.line(width - 8.5 * cm, ty, width - 2 * cm, ty)
@@ -305,7 +318,7 @@ def gerar_ficha_pdf(request, pedido_id):
     c.drawString(width - 8.5 * cm, ty, "TOTAL:")
     c.setFillColor(PINK)
     c.setFont("Helvetica-Bold", 14)
-    c.drawRightString(width - 2 * cm, ty, f"R$ {pedido.total:.2f}")
+    c.drawRightString(width - 2 * cm, ty, f"R$ {pedido.valor_cobrado:.2f}")
 
     # ==========================================
     # FOOTER

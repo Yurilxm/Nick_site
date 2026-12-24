@@ -2,14 +2,16 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from pedidos.models import Pedido, PedidoItem
+from pedidos.services.cupom_service import calcular_desconto, conferir_reserva
 import logging
 
 logger = logging.getLogger(__name__)
 
 
-def criar_pedido(usuario, carrinho, frete, endereco, cpf=None):
+def criar_pedido(usuario, carrinho, frete, endereco, cpf=None, cupom=None):
     """
     Cria um pedido validando todos os itens do carrinho.
+    O desconto do cupom é calculado aqui, com os preços atuais dos produtos.
     Reserva estoque de forma atômica para produtos com controle de estoque.
     """
 
@@ -48,12 +50,14 @@ def criar_pedido(usuario, carrinho, frete, endereco, cpf=None):
     if valor_frete > Decimal("500.00"):
         raise ValidationError("Frete muito alto, possível fraude")
 
-    total = total_produtos + valor_frete
-
     # ✅ RESERVA ESTOQUE E CRIA PEDIDO EM TRANSAÇÃO ATÔMICA
     # Usa select_for_update nos produtos com controle de estoque para evitar race conditions
     try:
         with transaction.atomic():
+            if cupom:
+                cupom = conferir_reserva(cupom, usuario)
+            desconto = calcular_desconto(cupom, total_produtos)
+
             # Bloqueia produtos com controle de estoque que estão no carrinho
             produtos_com_estoque = []
             for item in itens:
@@ -71,7 +75,9 @@ def criar_pedido(usuario, carrinho, frete, endereco, cpf=None):
             pedido = Pedido.objects.create(
                 usuario=usuario,
                 nome_cliente=endereco.get("nome_completo") or endereco.get("nome") or "",
-                total=total,
+                total=total_produtos - desconto + valor_frete,
+                cupom=cupom,
+                desconto=desconto,
                 cep_entrega=endereco.get("cep", ""),
                 rua=endereco.get("rua", ""),
                 numero=endereco.get("numero", ""),

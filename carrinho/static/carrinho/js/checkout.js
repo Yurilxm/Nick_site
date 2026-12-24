@@ -124,7 +124,7 @@ document.addEventListener("DOMContentLoaded", function () {
             }
         }
 
-        const total = subtotal + frete;
+        const total = subtotal - window.descontoCupom() + frete;
         if (totalEl) totalEl.textContent = `R$ ${formatarMoeda(total)}`;
 
         if (btnConfirmar) {
@@ -580,7 +580,7 @@ document.addEventListener("DOMContentLoaded", function () {
             const frete = parseFloat(opcao.preco) || 0;
 
             if (totalEl) {
-                totalEl.textContent = `R$ ${(subtotal + frete).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                totalEl.textContent = `R$ ${(subtotal - window.descontoCupom() + frete).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
             }
 
             setLinhaFrete(

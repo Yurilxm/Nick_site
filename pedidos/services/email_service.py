@@ -13,7 +13,7 @@ def enviar_email_pedido_confirmado(pedido):
         "pedido": pedido,
         "itens": pedido.itens.select_related("produto"),
         "url_pedidos": settings.SITE_URL + reverse("pedidos:meus_pedidos"),
-        "total": pedido.total_geral,
+        "total": pedido.valor_cobrado,
     }
 
     mensagem_texto = render_to_string(

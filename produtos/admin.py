@@ -4,7 +4,7 @@ from django.utils.html import format_html
 from django.forms.models import BaseInlineFormSet
 from django.core.exceptions import ValidationError
 from django.urls import reverse
-from .models import Produto, Categoria, ProdutoImagem, GrupoOpcao, Opcao, Avaliacao, ImagemSobre, ConfiguracaoSobre
+from .models import Produto, Categoria, ProdutoImagem, GrupoOpcao, Opcao, Avaliacao, ImagemSobre, ConfiguracaoSobre, BannerCelular
 from adminsortable2.admin import SortableAdminBase, SortableAdminMixin
 
 
@@ -363,3 +363,53 @@ class ImagemSobreAdmin(SortableAdminMixin, SortableAdminBase, admin.ModelAdmin):
     class Media:
         css = {"all": ("admin/css/custom_admin.css",)}
         js = ("admin/js/avaliacao_admin.js",)
+
+
+# BANNERS DA HOME PARA CELULAR
+class BannerCelularForm(forms.ModelForm):
+    LADO_MINIMO = 750
+    TAMANHO_MAXIMO = 2 * 1024 * 1024
+
+    def clean_imagem(self):
+        imagem = self.cleaned_data["imagem"]
+        # Só confere arquivo novo: o já salvo está no Cloudinary
+        if "imagem" not in self.changed_data:
+            return imagem
+        if imagem.size > self.TAMANHO_MAXIMO:
+            raise ValidationError("A imagem deve ter até 2 MB.")
+        largura, altura = imagem.image.size
+        # Mesma proporção em todas: nada é cortado e a página não pula ao trocar de banner
+        if abs(largura - altura) > largura * 0.01:
+            raise ValidationError(f"A imagem precisa ser quadrada. A enviada tem {largura} x {altura} px.")
+        if largura < self.LADO_MINIMO:
+            raise ValidationError(f"Imagem pequena demais ({largura} px). Use pelo menos 750 x 750 px.")
+        return imagem
+
+
+@admin.register(BannerCelular)
+class BannerCelularAdmin(admin.ModelAdmin):
+    form = BannerCelularForm
+    list_display = ("posicao", "imagem_thumb", "ativo")
+    readonly_fields = ("imagem_preview",)
+    fieldsets = (
+        (None, {
+            "fields": ("posicao", "imagem", "imagem_preview", "ativo"),
+            "description": (
+                "Aparece no lugar do banner padrão em telas de até 600 px. Cadastre os três: "
+                "sem arte própria, o banner usa a arte larga e o carrossel muda de altura entre um e outro."
+            ),
+        }),
+    )
+
+    @admin.display(description="Imagem")
+    def imagem_thumb(self, obj):
+        return format_html('<img src="{}" class="admin-list-img" />', obj.imagem.url)
+
+    @admin.display(description="Preview")
+    def imagem_preview(self, obj):
+        if obj.imagem:
+            return format_html('<img src="{}" class="imagem-sobre-thumb" />', obj.imagem.url)
+        return "Nenhuma imagem cadastrada"
+
+    class Media:
+        css = {"all": ("admin/css/custom_admin.css",)}
