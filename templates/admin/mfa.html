@@ -5,44 +5,68 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex" />
     <title>Verificação em duas etapas - Mimos da Nick</title>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Pacifico&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="{% static 'admin/css/custom_login.css' %}" />
   </head>
   <body>
-    <div class="login-container">
+    <main class="login-container cartao-largo">
       <div class="brand">
-        <span class="brand-icon">🔐</span>
+        <span class="brand-icon nao-imprimir" aria-hidden="true">🔐</span>
         <h1>Mimos da Nick</h1>
-        <p>Verificação em duas etapas</p>
+        <p>{% if codigos %}Códigos de reserva{% else %}Verificação em duas etapas{% endif %}</p>
       </div>
 
       {% if codigos %}
-      <p>Pronto! Guarde estes códigos de reserva. Cada um funciona uma única vez, caso você perca o celular. Eles <strong>não serão mostrados de novo</strong>.</p>
-      <ul>{% for c in codigos %}<li><code>{{ c }}</code></li>{% endfor %}</ul>
-      <p><a href="{{ next }}">Já guardei, ir para o painel</a></p>
+      <p class="instrucao">
+        Tudo certo! Se você perder o celular, use um destes códigos no lugar do aplicativo.
+        Cada um funciona <strong>uma única vez</strong>.
+      </p>
+      <p class="alerta nao-imprimir">Guarde agora: eles não serão mostrados de novo.</p>
+      <p class="instrucao so-impressao">Conta: {{ user.get_username }}. Emitidos em {% now "d/m/Y" %}.</p>
+      <ul class="codigos" id="codigos">
+        {% for c in codigos %}<li><code>{{ c }}</code></li>{% endfor %}
+      </ul>
+      <div class="acoes nao-imprimir">
+        <button type="button" class="btn-secundario" id="copiar-codigos">Copiar todos</button>
+        <button type="button" class="btn-secundario" id="imprimir-codigos">Imprimir</button>
+      </div>
+      <a class="btn-login nao-imprimir" href="{{ next }}">Já guardei, ir para o painel</a>
       {% else %}
+
       {% if cadastrando %}
-      <p>Abra o Google Authenticator, Authy ou similar, leia o QR Code e digite o código de 6 dígitos.</p>
-      <p style="text-align:center"><img src="{{ qr }}" alt="QR Code para o aplicativo autenticador" style="background:#fff;max-width:100%" /></p>
-      <p style="word-break:break-all">Sem câmera? Digite a chave: <code>{{ chave }}</code></p>
+      <ol class="passos">
+        <li>Abra o Google Authenticator, Authy ou similar.</li>
+        <li>Leia o QR Code abaixo.</li>
+        <li>Digite o código de 6 dígitos que aparecer.</li>
+      </ol>
+      <img class="qr" src="{{ qr }}" alt="QR Code para o aplicativo autenticador" />
+      <details class="chave">
+        <summary>Não consegue ler o QR Code?</summary>
+        <code>{{ chave }}</code>
+      </details>
       {% else %}
-      <p>Digite o código do aplicativo autenticador ou um código de reserva.</p>
+      <p class="instrucao centro">Digite o código do aplicativo autenticador ou um dos seus códigos de reserva.</p>
       {% endif %}
-      {% if erro %}<p role="alert" style="color:#b00020">{{ erro }}</p>{% endif %}
+
+      {% if erro %}<p class="alerta" role="alert">{{ erro }}</p>{% endif %}
+
       <form method="post">
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ next }}" />
         <div class="field-group">
           <label for="codigo">Código</label>
-          <input type="text" id="codigo" name="codigo" maxlength="16" autocomplete="one-time-code" required autofocus />
+          <input type="text" id="codigo" name="codigo" maxlength="16" autocomplete="one-time-code"
+                 autocapitalize="none" spellcheck="false" {% if cadastrando %}inputmode="numeric"{% endif %} required autofocus />
         </div>
         <button type="submit" class="btn-login">Confirmar</button>
       </form>
       {% endif %}
 
-      <form method="post" action="{% url 'admin:logout' %}">
+      <form method="post" action="{% url 'admin:logout' %}" class="rodape-cartao nao-imprimir">
         {% csrf_token %}
-        <button type="submit" style="margin-top:16px;background:none;border:0;text-decoration:underline;cursor:pointer">Sair</button>
+        <button type="submit" class="link-discreto">Sair da conta</button>
       </form>
-    </div>
+    </main>
+    {% if codigos %}<script src="{% static 'admin/js/mfa.js' %}"></script>{% endif %}
   </body>
 </html>

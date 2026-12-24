@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.urls import path, include
+from django.views.generic import RedirectView
 from app import views
 from django.conf import settings
 from django_ratelimit.decorators import ratelimit
@@ -29,7 +30,7 @@ urlpatterns = [
     path('', home_view, name='home'),
     path('', include('app.urls')),
     path('sobre/', sobre, name='sobre'),
-    path('contato/', views.contato_view, name='contato'),
+    path('contato/', RedirectView.as_view(pattern_name='sobre'), name='contato'),
     path('login/', login_view, name='login'),
     path('verificar-email/<uidb64>/<token>/', verify_email_view, name='verify_email'),
     path('verificacao-enviada/', verification_sent_view, name='verification_email'),

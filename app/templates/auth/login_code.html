@@ -10,18 +10,23 @@
             <h1>Digite o código 🔐</h1>
 
             <p class="auth-description">
-                Enviamos um código para seu e-mail. Ele expira em 10 minutos.
+                Se existir uma conta com o e-mail informado, enviamos um código. Ele expira em 10 minutos.
             </p>
 
             <form method="post">
                 {% csrf_token %}
 
-                <input type="text" name="code" placeholder="Código de 6 dígitos" required>
+                <input type="text" name="code" placeholder="Código de 6 dígitos" aria-label="Código de 6 dígitos"
+                       inputmode="numeric" maxlength="6" autocomplete="one-time-code" required autofocus>
 
                 <button type="submit">
                     Validar código
                 </button>
             </form>
+
+            <div class="auth-links-extra">
+                <a href="{% url 'login_email_code' %}">Pedir outro código</a>
+            </div>
 
         </div>
     </div>

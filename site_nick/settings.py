@@ -219,6 +219,7 @@ MEDIA_ROOT = config('MEDIA_ROOT', default=os.path.join(BASE_DIR, 'media'))
 STATIC_ROOT = config('STATIC_ROOT', default=os.path.join(BASE_DIR, 'staticfiles'))
 
 LOGIN_URL = 'login'
+PASSWORD_RESET_TIMEOUT = 60 * 60 * 24  # 24 horas, como informado no e-mail
 LOGIN_REDIRECT_URL = 'home'
 LOGOUT_REDIRECT_URL = 'home'
 

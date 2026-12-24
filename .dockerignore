@@ -10,7 +10,7 @@ build
 
 # Virtual environments
 venv/
-.env/
+.env
 .venv/
 env/
 
@@ -41,7 +41,6 @@ logs/
 # Docker
 Dockerfile
 docker-compose.yml
-docker-entrypoint.sh
 .dockerignore
 
 # Local settings

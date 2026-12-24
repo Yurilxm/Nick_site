@@ -67,13 +67,21 @@
       <form method="post">
         {% csrf_token %}
 
+        {% if form.non_field_errors %}
+        <p class="alerta" role="alert">Usuário ou senha incorretos.</p>
+        {% elif form.errors %}
+        <p class="alerta" role="alert">Preencha o usuário e a senha.</p>
+        {% elif user.is_authenticated %}
+        <p class="alerta" role="alert">Sua conta não tem acesso ao painel. Entre com uma conta da equipe.</p>
+        {% endif %}
+
         <div class="field-group">
-          <label><span>🧸</span> Usuário</label>
+          <label for="id_username"><span aria-hidden="true">🧸</span> Usuário</label>
           {{ form.username }}
         </div>
 
         <div class="field-group">
-          <label><span>🔑</span> Senha</label>
+          <label for="id_password"><span aria-hidden="true">🔑</span> Senha</label>
           <div class="password-wrapper">
             {{ form.password }}
             <i class="ri-eye-off-fill" id="togglePassword"></i>

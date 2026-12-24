@@ -1,5 +1,5 @@
-# Nikia site - Django 6.1 + Gunicorn
-FROM python:3.11-slim
+# Mimos da Nick - Django 6.1 + Gunicorn
+FROM python:3.14-slim
 
 # System deps for PostgreSQL client, Pillow, etc.
 RUN apt-get update && apt-get install -y --no-install-recommends \

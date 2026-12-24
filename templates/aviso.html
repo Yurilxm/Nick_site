@@ -1,0 +1,22 @@
+{% load static %}<!doctype html>
+<html lang="pt-br">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>{% block titulo %}{% endblock %} - Mimos da Nick</title>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Pacifico&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="{% static 'admin/css/custom_login.css' %}" />
+  </head>
+  <body>
+    <main class="login-container">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🎀</span>
+        <h1>Mimos da Nick</h1>
+      </div>
+      <p class="instrucao centro"><strong>{% block mensagem %}{% endblock %}</strong></p>
+      <p class="instrucao centro">{% block detalhe %}{% endblock %}</p>
+      <a class="btn-login" href="/">Ir para a página inicial</a>
+    </main>
+  </body>
+</html>

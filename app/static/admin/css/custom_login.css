@@ -19,7 +19,8 @@ body {
     align-items: center;
     font-family: 'Nunito', sans-serif;
     background: linear-gradient(135deg, #fce4f3 0%, #e8d5f5 35%, #d0eeff 70%, #e0f4ff 100%);
-    overflow: hidden;
+    padding: 24px 16px;
+    overflow-x: hidden;
     position: relative;
 }
 
@@ -95,7 +96,8 @@ body {
     -webkit-backdrop-filter: blur(20px);
     padding: 44px 40px 40px;
     border-radius: 28px;
-    width: 380px;
+    width: 100%;
+    max-width: 380px;
     border: 2px solid rgba(255, 175, 204, 0.4);
     box-shadow:
         0 8px 32px rgba(205, 180, 219, 0.25),
@@ -160,7 +162,7 @@ body {
 .brand h1 {
     font-family: 'Pacifico', cursive;
     font-size: 28px;
-    background: linear-gradient(135deg, var(--pink-mid), var(--lilac-mid), var(--blue-mid));
+    background: linear-gradient(135deg, #c2447a, #8a5ba8, #4a7fb8);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -256,7 +258,7 @@ input::placeholder {
     padding: 13px;
     border: none;
     border-radius: 14px;
-    background: linear-gradient(135deg, var(--baby-pink) 0%, var(--baby-lilac) 50%, var(--baby-blue) 100%);
+    background: linear-gradient(135deg, #b0356a 0%, #7b4fa0 100%);
     color: white;
     font-family: 'Nunito', sans-serif;
     font-size: 15px;
@@ -274,7 +276,7 @@ input::placeholder {
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(135deg, rgba(255,255,255,0.25), transparent);
+    background: linear-gradient(135deg, rgba(255,255,255,0.08), transparent);
     border-radius: inherit;
 }
 
@@ -304,4 +306,160 @@ input::placeholder {
     0%, 100% { opacity: 0;   transform: scale(0.5) rotate(0deg);   }
     40%       { opacity: 0.9; transform: scale(1.2) rotate(20deg);  }
     70%       { opacity: 0.6; transform: scale(0.9) rotate(-10deg); }
+}
+
+.btn-login:focus-visible,
+.link-discreto:focus-visible,
+.btn-secundario:focus-visible {
+    outline: 3px solid #7b4fa0;
+    outline-offset: 2px;
+}
+
+/* Avisos */
+.alerta {
+    margin-bottom: 18px;
+    padding: 11px 14px;
+    border-radius: 12px;
+    border: 1px solid #f0b4c0;
+    background: #fff0f3;
+    color: #9b1c3a;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.45;
+}
+
+/* Verificação em duas etapas e páginas de aviso */
+.cartao-largo { max-width: 460px; }
+
+.instrucao {
+    margin-bottom: 16px;
+    color: var(--text-dark);
+    font-size: 15px;
+    line-height: 1.55;
+}
+
+.instrucao.centro { text-align: center; }
+
+.passos {
+    margin: 0 0 18px 20px;
+    color: var(--text-dark);
+    font-size: 15px;
+    line-height: 1.6;
+}
+
+.qr {
+    display: block;
+    width: 100%;
+    max-width: 210px;
+    margin: 0 auto 16px;
+    border-radius: 14px;
+    background: #fff;
+}
+
+.chave {
+    margin-bottom: 20px;
+    color: var(--text-dark);
+    font-size: 14px;
+}
+
+.chave summary { cursor: pointer; font-weight: 700; text-align: center; }
+
+.chave code {
+    display: block;
+    margin-top: 8px;
+    padding: 10px;
+    border-radius: 10px;
+    background: #fff;
+    font-size: 14px;
+    line-height: 1.6;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+#codigo {
+    font-size: 20px;
+    letter-spacing: 3px;
+    text-align: center;
+}
+
+.codigos {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: 16px;
+    list-style: none;
+}
+
+.codigos code {
+    display: block;
+    padding: 11px 6px;
+    border: 1px solid #d9c6e6;
+    border-radius: 10px;
+    background: #fff;
+    color: #2d1b3d;
+    font-family: Consolas, Menlo, monospace;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-align: center;
+    user-select: all;
+}
+
+.acoes { display: flex; gap: 10px; }
+
+.btn-secundario {
+    flex: 1;
+    padding: 11px;
+    border: 2px solid #7b4fa0;
+    border-radius: 12px;
+    background: #fff;
+    color: #6a3f90;
+    font: 700 14px 'Nunito', sans-serif;
+    cursor: pointer;
+}
+
+.btn-secundario:hover { background: #f6effb; }
+
+a.btn-login {
+    display: block;
+    margin-top: 16px;
+    text-align: center;
+    text-decoration: none;
+}
+
+.rodape-cartao {
+    margin-top: 22px;
+    padding-top: 16px;
+    border-top: 1px solid #e6d8ef;
+    text-align: center;
+}
+
+.link-discreto {
+    padding: 4px 8px;
+    border: 0;
+    background: none;
+    color: #6a5a7a;
+    font: 700 14px 'Nunito', sans-serif;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.link-discreto:hover { color: #b0356a; }
+
+.so-impressao { display: none; }
+
+@media (max-width: 420px) {
+    .login-container { padding: 36px 22px 28px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before { animation: none !important; }
+}
+
+@media print {
+    body { display: block; min-height: 0; padding: 0; background: #fff; }
+    .nao-imprimir { display: none !important; }
+    .so-impressao { display: block; }
+    .login-container { max-width: none; border: 0; box-shadow: none; background: #fff; animation: none; }
+    .brand h1 { background: none; -webkit-text-fill-color: #000; }
 }

@@ -24,17 +24,22 @@ Remove-Item Env:ENVIRONMENT, Env:DEBUG, Env:DB_HOST
 
 ## Ambientes
 
-- `ENVIRONMENT=development` (padrão): SQLite, rate limiting desligado.
+- `ENVIRONMENT=development` (padrão): SQLite, rate limiting e MFA desligados (`ADMIN_MFA=True` liga o MFA).
 - `ENVIRONMENT=production`: Supabase via Transaction Pooler (porta 6543). Recusa subir com `DEBUG=True`.
+- `python manage.py resetar_mfa <usuario>` age no banco do ambiente atual; para produção veja o README. Só com pedido explícito.
 - Nunca rode `migrate`/`flush` com `ENVIRONMENT=production` sem pedido explícito.
 
 ## Arquitetura
 
-- `app/`: login por senha ou código, verificação de e-mail, perfil, handler de rate limit.
+- `app/`: login por senha ou código, verificação de e-mail, perfil, MFA (`mfa.py`), handler de rate limit.
 - `carrinho/`: carrinho, cotação de frete (Melhor Envio), etapa de confirmação.
 - `pedidos/`: pagamento, webhook do Mercado Pago, admin, PDF, `/pedidos/health/`.
 - `produtos/`, `marketing/`: catálogo, avaliações, newsletter.
 - `site_nick/`: settings, storage Cloudinary, filtro de logs, IP do cliente.
+
+- `.github/workflows/`: keep-alive (6 h) e expiração de PIX (30 min, usa `TAREFAS_TOKEN`).
+
+`templates/admin/login.html`, `admin/mfa.html` e as páginas de erro (`aviso.html`) não herdam de `base.html`; usam `admin/css/custom_login.css`.
 
 O estado do checkout (endereço, frete, tipo de entrega) fica na sessão, não no banco.
 
@@ -49,6 +54,7 @@ O estado do checkout (endereço, frete, tipo de entrega) fica na sessão, não n
 - Em JS, dados de cliente entram por `textContent` ou `esc()`, nunca direto em `innerHTML`.
 - Campo novo não nulo: use `db_default` para que o código antigo continue funcionando durante deploy e rollback.
 
+- Erro no login do admin usa uma única mensagem para qualquer motivo; não revele se a conta existe.
 - Status vindo do Mercado Pago só muda pedido/pagamento/estoque por `aplicar_status_mercadopago()`.
 - Ação em massa no admin precisa de `@admin.action(permissions=["change"])`.
 - Área nova de equipe deve ficar sob `/admin/` ou `/pedidos/admin/` para exigir MFA (`app/mfa.py`).

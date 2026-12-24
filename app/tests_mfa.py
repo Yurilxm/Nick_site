@@ -51,7 +51,7 @@ class MFATests(TestCase):
         self.client.logout()
         r = self.client.post(reverse("admin:login") + f"?next={self.painel}",
                              {"username": "adm@example.com", "password": "password123"}, follow=True)
-        self.assertContains(r, "QR Code")
+        self.assertContains(r, 'class="qr"')
 
     def test_cadastro_mostra_codigos_reserva_uma_vez(self):
         device, r = self.cadastrar()
@@ -71,7 +71,7 @@ class MFATests(TestCase):
         self.entrar_de_novo()
         self.assertFalse(self.liberado())
         r = self.client.get(self.url)
-        self.assertNotContains(r, "QR Code")
+        self.assertNotContains(r, 'class="qr"')
         self.assertNotIn("chave", r.context)
         self.assertEqual(TOTPDevice.objects.count(), 1)
 

@@ -6,7 +6,7 @@ import requests
 
 # 🔹 Django - Core / Utilidades
 from django.conf import settings
-from django.http import HttpResponse, JsonResponse
+from django.http import JsonResponse
 from django.shortcuts import render, redirect
 from django.urls import reverse, reverse_lazy
 from django.views.decorators.http import require_POST, require_GET
@@ -63,7 +63,7 @@ def ratelimited_error(request, exception):
     if request.headers.get('x-requested-with') == 'XMLHttpRequest':
         return JsonResponse({'status': 'erro', 'mensagem': mensagem}, status=429)
     # Sem redirect: voltar para a mesma URL limitada causaria um loop.
-    return HttpResponse(mensagem, status=429, content_type='text/plain; charset=utf-8')
+    return render(request, '429.html', status=429)
 
 
 def _destino_seguro(request, url):
@@ -278,21 +278,6 @@ def home_view(request):
         'agendas': agendas,
         'sublimacao': sublimacao,
     })
-
-
-# =========================
-# OUTRAS VIEWS
-# =========================
-def cadernetas_view(request):
-    return render(request, 'pages/cadernetas.html')
-
-
-def contato_view(request):
-    return render(request, 'pages/contato.html')
-
-
-def carrinho_view(request):
-    return render(request, 'pages/carrinho.html')
 
 
 # =========================
