@@ -6,3 +6,6 @@ from django.apps import AppConfig
 # (que era sobrescrita antes mesmo de ser usada como classe pai).
 class AppAppConfig(AppConfig):
     name = 'app'
+
+    def ready(self):
+        from . import signals  # noqa: F401

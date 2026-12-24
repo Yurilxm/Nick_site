@@ -1,6 +1,9 @@
 from django.db import models
 from django.conf import settings
+import logging
 import uuid
+
+logger = logging.getLogger(__name__)
 
 User = settings.AUTH_USER_MODEL
 
@@ -78,13 +81,20 @@ class Pedido(models.Model):
             if old and old.status != self.status:
                 if self.status == "pago":
                     if self.usuario and self.usuario.email:
-                        enviar_email_pedido_confirmado(self)
+                        self._enviar_email(enviar_email_pedido_confirmado)
 
                 if self.status == "enviado":
                     if self.usuario and self.usuario.email:
-                        enviar_email_pedido_enviado(self)
+                        self._enviar_email(enviar_email_pedido_enviado)
 
         super().save(*args, **kwargs)
+
+    def _enviar_email(self, funcao):
+        # Falha de e-mail não pode desfazer a confirmação de um pagamento.
+        try:
+            funcao(self)
+        except Exception:
+            logger.exception(f"Falha ao enviar e-mail do pedido {self.pk}")
 
     @property
     def total_produtos(self):

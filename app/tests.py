@@ -99,6 +99,9 @@ class AuthTests(TestCase):
         User.objects.create_user(username=email, email=email, password='password123')
         code = '123456'
         LoginCode.create_code(email=email, code=code)
+        session = self.client.session
+        session['login_code_email'] = email
+        session.save()
         response = self.client.post(reverse('login_code_confirm'), {'code': code}, follow=True)
         self.assertRedirects(response, self.home_url)
         user = User.objects.get(email=email)
@@ -126,7 +129,7 @@ class AuthTests(TestCase):
         self.client.login(username='teste@example.com', password='password123')
         response = self.client.post(reverse('perfil'), {
             'nome_completo': 'Novo Nome',
-            'cpf': '123.456.789-00',
+            'cpf': '123.456.789-09',
             'telefone': '(21) 99999-9999',
             'cep': '22041-001',
             'rua': 'Rua Teste',
@@ -138,13 +141,14 @@ class AuthTests(TestCase):
         self.assertEqual(response.status_code, 200)
         user.refresh_from_db()
         self.assertEqual(user.profile.nome_completo, 'Novo Nome')
-        self.assertEqual(user.profile.cpf, '12345678900')
+        self.assertEqual(user.profile.cpf, '12345678909')
 
     def test_reenviar_verificacao(self):
         user = User.objects.create_user(username='teste@example.com', email='teste@example.com', password='password123')
         # Precisamos que a sessão tenha user_id para a página de verificação
-        self.client.session['user_id'] = user.id
-        self.client.session.save()
+        session = self.client.session
+        session['user_id'] = user.id
+        session.save()
         response = self.client.post(reverse('resend_verification', args=[user.id]), follow=True)
         self.assertEqual(response.status_code, 200)
         self.assertRedirects(response, reverse('verification_email'))

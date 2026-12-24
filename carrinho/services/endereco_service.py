@@ -1,9 +1,24 @@
+UFS_VALIDAS = [
+    "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA",
+    "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN",
+    "RS", "RO", "RR", "SC", "SP", "SE", "TO"
+]
+
+# Iguais aos max_length de Pedido: o PostgreSQL rejeita textos maiores.
+TAMANHOS_MAXIMOS = {"rua": 200, "bairro": 100, "cidade": 100, "complemento": 200, "nome": 200, "nome_completo": 200}
+
+
 def validar_endereco(endereco):
     """
     Valida um endereço antes de salvar.
     Retorna (é_válido, lista_de_erros)
     """
     erros = []
+    endereco = {campo: valor or "" for campo, valor in endereco.items()}
+
+    for campo, maximo in TAMANHOS_MAXIMOS.items():
+        if len(endereco.get(campo, "")) > maximo:
+            erros.append(f"{campo.replace('_', ' ').capitalize()} muito longo")
     
     # CEP
     cep = endereco.get("cep", "").replace("-", "").strip()
@@ -42,14 +57,9 @@ def validar_endereco(endereco):
     
     # Estado (UF)
     estado = endereco.get("estado", "").strip().upper()
-    ufs_validas = [
-        "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA",
-        "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN",
-        "RS", "RO", "RR", "SC", "SP", "SE", "TO"
-    ]
     if not estado:
         erros.append("Estado é obrigatório")
-    elif estado not in ufs_validas:
+    elif estado not in UFS_VALIDAS:
         erros.append("Estado inválido")
     
     return len(erros) == 0, erros

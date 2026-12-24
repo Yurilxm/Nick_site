@@ -43,16 +43,11 @@ class ScrubSensitiveFilter(logging.Filter):
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
-        # Sanitiza a mensagem principal
-        if hasattr(record, 'msg') and isinstance(record.msg, str):
-            record.msg = self._scrub(record.msg)
-
-        # Sanitiza argumentos posicionais
-        if record.args:
-            record.args = tuple(
-                self._scrub(arg) if isinstance(arg, str) else arg
-                for arg in record.args
-            )
+        # Formata antes de sanitizar: limpar o template separado dos argumentos
+        # poderia apagar um "%s" e quebrar a formatação.
+        if isinstance(record.msg, str):
+            record.msg = self._scrub(record.getMessage())
+            record.args = None
 
         # Sanitiza atributos extras do record
         for key, value in record.__dict__.items():
@@ -68,6 +63,13 @@ class ScrubSensitiveFilter(logging.Filter):
         for pattern, replacement in SENSITIVE_PATTERNS:
             text = pattern.sub(replacement, text)
         return text
+
+
+class ScrubFormatter(logging.Formatter):
+    """Sanitiza a saída final, incluindo tracebacks (que o filtro não alcança)."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        return ScrubSensitiveFilter()._scrub(super().format(record))
 
 
 def scrub_dict(data: dict, keys_to_scrub: set = None) -> dict:

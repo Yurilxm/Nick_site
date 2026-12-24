@@ -17,9 +17,14 @@
       <div style="background-color: #f1eef9; padding: 15px; border-radius: 10px; margin: 20px 0;">
         <p style="margin: 0; font-size: 14px; text-align: center;">
           💡 <strong>Não recebeu o e-mail?</strong><br>
-          Verifique sua caixa de spam ou 
-          <a href="{% url 'resend_verification' user_id %}" style="color: #6b5ca5;">clique aqui para reenviar</a>
+          Verifique sua caixa de spam{% if user_id %} ou peça um novo link:{% endif %}
         </p>
+        {% if user_id %}
+        <form method="post" action="{% url 'resend_verification' user_id %}" style="text-align: center;">
+          {% csrf_token %}
+          <button type="submit">Reenviar e-mail</button>
+        </form>
+        {% endif %}
       </div>
       
       <a href="{% url 'login' %}" class="auth-link" style="display: inline-block; background-color: #b39ddb; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px;">

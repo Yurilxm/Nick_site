@@ -1,5 +1,6 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib import messages
+from django_ratelimit.decorators import ratelimit
 from django.core.paginator import Paginator
 from .models import Categoria, Produto, ImagemSobre, Avaliacao, ConfiguracaoSobre
 from .forms import AvaliacaoForm
@@ -49,6 +50,7 @@ def produtos_por_categoria(request, slug):
     })
 
 
+@ratelimit(key='ip', rate='5/h', method='POST', block=True)
 def sobre(request):
     imagens_sobre = ImagemSobre.objects.filter(ativo=True).order_by('-id')[:12]
     avaliacoes    = Avaliacao.objects.filter(aprovado=True)[:12]

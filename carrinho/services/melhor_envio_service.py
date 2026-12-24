@@ -48,7 +48,7 @@ def calcular_frete_melhor_envio(cep_destino, itens):
 
     opcoes = []
     for servico in data:
-        if isinstance(servico, dict) and not servico.get("error"):
+        if isinstance(servico, dict) and not servico.get("error") and servico.get("price"):
             opcoes.append({
                 "id": servico.get("id"),
                 "nome": servico.get("name"),

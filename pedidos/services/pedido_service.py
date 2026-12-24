@@ -2,6 +2,9 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from pedidos.models import Pedido, PedidoItem
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def criar_pedido(usuario, carrinho, frete, endereco, cpf=None):
@@ -97,9 +100,24 @@ def criar_pedido(usuario, carrinho, frete, endereco, cpf=None):
     except ValidationError:
         raise
     except Exception as e:
-        raise ValidationError(f"Erro ao criar pedido: {str(e)}")
+        # O detalhe vai só para o log: a mensagem do banco não deve chegar ao cliente.
+        logger.exception("Erro ao gravar pedido")
+        raise ValidationError("Não foi possível criar o pedido. Tente novamente.") from e
 
     return pedido
+
+
+def cancelar_pedido_sem_pagamento(pedido):
+    """Cancela uma única vez um pedido não pago e devolve o estoque reservado."""
+    with transaction.atomic():
+        atual = Pedido.objects.select_for_update().get(pk=pedido.pk)
+        if atual.status not in ("criado", "aguardando_pagamento"):
+            return False
+        liberar_estoque_pedido(atual)
+        atual.status = "cancelado"
+        atual.save(update_fields=["status"])
+    pedido.status = "cancelado"
+    return True
 
 
 def liberar_estoque_pedido(pedido):

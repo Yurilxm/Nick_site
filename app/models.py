@@ -5,6 +5,7 @@ from datetime import timedelta
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.db.models.signals import pre_delete
+import secrets
 import uuid
 
 
@@ -57,9 +58,40 @@ class LoginCode(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
     used = models.BooleanField(default=False)
+    # db_default mantém o código antigo funcionando durante o deploy e em rollback
+    attempts = models.PositiveSmallIntegerField(default=0, db_default=0)
+
+    MAX_ATTEMPTS = 5
+    MAX_POR_HORA = 5
 
     def is_valid(self):
-        return not self.used and timezone.now() < self.expires_at
+        return (
+            not self.used
+            and self.attempts < self.MAX_ATTEMPTS
+            and timezone.now() < self.expires_at
+        )
+
+    @classmethod
+    def limite_atingido(cls, email):
+        uma_hora_atras = timezone.now() - timedelta(hours=1)
+        return cls.objects.filter(email=email, created_at__gte=uma_hora_atras).count() >= cls.MAX_POR_HORA
+
+    @classmethod
+    def verificar(cls, email, code):
+        """
+        Confere o código do e-mail informado e o consome. Retorna True/False.
+        A tentativa é contada antes da comparação, com UPDATE condicional, para
+        que requisições simultâneas não ultrapassem o limite.
+        """
+        atual = cls.objects.filter(email=email).order_by('-created_at', '-id').first()
+        if not atual or not atual.is_valid():
+            return False
+        contou = cls.objects.filter(
+            pk=atual.pk, used=False, attempts__lt=cls.MAX_ATTEMPTS
+        ).update(attempts=models.F('attempts') + 1)
+        if not contou or not secrets.compare_digest(atual.code.encode(), code.encode()):
+            return False
+        return cls.objects.filter(pk=atual.pk, used=False).update(used=True) == 1
 
     @classmethod
     def create_code(cls, email, code):

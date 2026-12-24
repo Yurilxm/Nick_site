@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.urls import path, include
 from app import views
 from django.conf import settings
+from django_ratelimit.decorators import ratelimit
 from django.conf.urls.static import static
 from app.views import (
     login_view,
@@ -17,6 +18,9 @@ from app.views import (
     resend_verification_view, 
 )
 from produtos.views import sobre
+
+# O login do admin é o alvo mais valioso do site e não tinha limite de tentativas.
+admin.site.login = ratelimit(key='ip', rate='10/m', method='POST', block=True)(admin.site.login)
 
 urlpatterns = [
     path('admin/', admin.site.urls),

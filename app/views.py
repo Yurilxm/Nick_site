@@ -1,10 +1,12 @@
 # 🔹 Python padrão
+import secrets
+
 from django.utils import timezone
 import requests
 
 # 🔹 Django - Core / Utilidades
 from django.conf import settings
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, redirect
 from django.urls import reverse, reverse_lazy
 from django.views.decorators.http import require_POST, require_GET
@@ -27,7 +29,9 @@ from django.contrib.auth.views import (
 )
 
 # 🔹 Django - Email / Templates
+from django.core.exceptions import ValidationError
 from django.core.mail import EmailMultiAlternatives
+from django.core.validators import validate_email
 from django.template.loader import render_to_string
 
 # 🔹 Rate Limiting - Proteção contra brute force
@@ -38,13 +42,15 @@ from django_ratelimit.exceptions import Ratelimited
 from produtos.models import Produto
 from carrinho.models import ItemCarrinho
 from .models import UserProfile, LoginCode, EmailVerificationToken
-from .forms import RegisterForm, LoginForm
+from .forms import RegisterForm, LoginForm, PerfilForm
+from site_nick.client_ip import obter_ip
 from .utils import login_code
 
 from django.utils.http import url_has_allowed_host_and_scheme
 
 import logging
 logger = logging.getLogger('app.views')
+security_logger = logging.getLogger('app.security')
 
 
 # ================================================================
@@ -52,14 +58,21 @@ logger = logging.getLogger('app.views')
 # ================================================================
 def ratelimited_error(request, exception):
     """Handler customizado para quando rate limit é excedido."""
-    logger.warning(f'Rate limit excedido: IP={request.META.get("REMOTE_ADDR")}, path={request.path}')
+    security_logger.warning(f'Rate limit excedido: ip={obter_ip(request)}, path={request.path}')
+    mensagem = 'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.'
     if request.headers.get('x-requested-with') == 'XMLHttpRequest':
-        return JsonResponse({
-            'status': 'erro',
-            'mensagem': 'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.'
-        }, status=429)
-    messages.error(request, 'Muitas tentativas. Aguarde alguns minutos antes de tentar novamente.', extra_tags='error')
-    return redirect(request.path)
+        return JsonResponse({'status': 'erro', 'mensagem': mensagem}, status=429)
+    # Sem redirect: voltar para a mesma URL limitada causaria um loop.
+    return HttpResponse(mensagem, status=429, content_type='text/plain; charset=utf-8')
+
+
+def _destino_seguro(request, url):
+    """Evita open redirect: só aceita destino dentro do próprio site."""
+    if url and url_has_allowed_host_and_scheme(
+        url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return url
+    return 'home'
 
 
 # =========================
@@ -106,12 +119,11 @@ def login_view(request):
                         item.save()
                 request.session['carrinho'] = {}
 
-                logger.info(f'Login bem-sucedido: user={user.id}, ip={request.META.get("REMOTE_ADDR")}')
+                logger.info(f'Login bem-sucedido: user={user.id}, ip={obter_ip(request)}')
                 messages.success(request, 'Login realizado com sucesso!', extra_tags='login')
                 redirect_url = request.session.pop('next_url', next_url or 'home')
-                return redirect(redirect_url)
+                return redirect(_destino_seguro(request, redirect_url))
             else:
-                logger.warning(f'Tentativa de login falhou: ip={request.META.get("REMOTE_ADDR")}')
                 active_tab = 'login'
                 form_register = RegisterForm()
 
@@ -135,7 +147,7 @@ def login_view(request):
 
                 send_verification_email(request, user)
 
-                logger.info(f'Cadastro realizado: user={user.id}, ip={request.META.get("REMOTE_ADDR")}')
+                logger.info(f'Cadastro realizado: user={user.id}, ip={obter_ip(request)}')
                 messages.success(
                     request,
                     'Conta criada com sucesso! Verifique seu e-mail para confirmar o cadastro.',
@@ -208,15 +220,14 @@ def verify_email_view(request, uidb64, token):
                     item.save()
             request.session['carrinho'] = {}
 
-            next_url = request.session.pop('next_url', 'home')
-            if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
-                next_url = 'home'
+            next_url = _destino_seguro(request, request.session.pop('next_url', 'home'))
 
             messages.success(request, 'E-mail verificado com sucesso! Você já está logado 🎉')
             return redirect(next_url)
         else:
             messages.error(request, 'Este link de verificação expirou. Solicite um novo.')
-            return redirect('resend_verification', user_id=user.id)
+            request.session['user_id'] = user.id
+            return redirect('verification_email')
 
     except (User.DoesNotExist, EmailVerificationToken.DoesNotExist, ValueError):
         messages.error(request, 'Link de verificação inválido.')
@@ -228,23 +239,27 @@ def verification_sent_view(request):
     return render(request, 'auth/verification_email.html', {'user_id': user_id})
 
 
+@require_POST
 @ratelimit(key='ip', rate='3/h', method='POST', block=True)
 def resend_verification_view(request, user_id):
-    try:
-        user = User.objects.get(pk=user_id)
+    # Só reenvia para quem acabou de se cadastrar/logar nesta sessão. Antes, qualquer
+    # visitante podia disparar e-mails para todos os clientes trocando o número da URL.
+    if request.session.get('user_id') != user_id:
+        messages.error(request, 'Faça login para reenviar o link de verificação.')
+        return redirect('login')
+
+    user = User.objects.filter(pk=user_id, profile__email_verified=False).first()
+    if user:
         EmailVerificationToken.objects.filter(user=user, used=False).update(used=True)
         send_verification_email(request, user)
-        # Garante que a página de verificação tenha o ID do usuário
-        request.session['user_id'] = user.id
-        messages.success(request, 'Novo link de verificação enviado!')
-    except User.DoesNotExist:
-        messages.error(request, 'Usuário não encontrado.')
+    messages.success(request, 'Novo link de verificação enviado!')
     return redirect('verification_email')
 
 
 # =========================
 # LOGOUT
 # =========================
+@require_POST
 def logout_view(request):
     logout(request)
     messages.info(request, 'Logout realizado com sucesso!', extra_tags='logout')
@@ -255,9 +270,9 @@ def logout_view(request):
 # HOME
 # =========================
 def home_view(request):
-    canecas = Produto.objects.filter(categoria__slug='canecas').order_by('-id').prefetch_related("categoria")[:8]
-    agendas = Produto.objects.filter(categoria__slug='agendas').order_by('-id').prefetch_related("categoria")[:8]
-    sublimacao = Produto.objects.filter(categoria__slug='sublimacao').order_by('-id').prefetch_related("categoria")[:8]
+    canecas = Produto.objects.filter(ativo=True, categoria__slug='canecas').order_by('-id').prefetch_related("categoria")[:8]
+    agendas = Produto.objects.filter(ativo=True, categoria__slug='agendas').order_by('-id').prefetch_related("categoria")[:8]
+    sublimacao = Produto.objects.filter(ativo=True, categoria__slug='sublimacao').order_by('-id').prefetch_related("categoria")[:8]
     return render(request, 'pages/home.html', {
         'canecas': canecas,
         'agendas': agendas,
@@ -294,10 +309,24 @@ def send_login_code_view(request):
         request.session['next_url'] = next_url
 
     if request.method == 'POST':
-        email = request.POST.get('email')
-        if not email:
+        email = request.POST.get('email', '').strip().lower()
+        try:
+            validate_email(email)
+        except ValidationError:
             messages.error(request, 'Informe um e-mail válido.', extra_tags='error')
             return redirect('login')
+
+        # O código só vale para o e-mail pedido nesta sessão.
+        request.session['login_code_email'] = email
+        resposta = redirect('login_code_confirm')
+        mensagem = 'Se existir uma conta com esse e-mail, você receberá um código de acesso.'
+
+        # Equipe entra só com senha: um código de 6 dígitos não protege o admin.
+        equipe = User.objects.filter(email__iexact=email, is_staff=True).exists()
+        if equipe or LoginCode.limite_atingido(email):
+            security_logger.warning(f'Código de login não enviado: equipe={equipe}, ip={obter_ip(request)}')
+            messages.success(request, mensagem, extra_tags='login-code')
+            return resposta
 
         code = login_code()
         LoginCode.create_code(email=email, code=code)
@@ -315,36 +344,39 @@ def send_login_code_view(request):
         email_msg.attach_alternative(mensagem_html, 'text/html')
         email_msg.send()
 
-        logger.info(f'Código de login enviado: email={email}, ip={request.META.get("REMOTE_ADDR")}')
-        messages.success(
-            request,
-            'Se existir uma conta com esse e-mail, você receberá um código de acesso.',
-            extra_tags='login-code'
-        )
-        return redirect('login_code_confirm')
+        logger.info(f'Código de login enviado: ip={obter_ip(request)}')
+        messages.success(request, mensagem, extra_tags='login-code')
+        return resposta
     return redirect('login')
 
 
 @ratelimit(key='ip', rate='10/m', method='POST', block=True)
 def login_code_confirm_view(request):
     if request.method == 'POST':
-        code = request.POST.get('code')
-        try:
-            login_code_obj = LoginCode.objects.get(code=code, used=False)
-        except LoginCode.DoesNotExist:
-            messages.error(request, 'Código inválido.', extra_tags='error')
+        email = request.session.get('login_code_email', '')
+        code = request.POST.get('code', '').strip()
+        if not email or not LoginCode.verificar(email, code):
+            security_logger.warning(f'Código de login inválido: ip={obter_ip(request)}')
+            messages.error(request, 'Código inválido ou expirado.', extra_tags='error')
             return redirect('login_code_confirm')
 
-        if not login_code_obj.is_valid():
-            messages.error(request, 'Este código expirou ou já foi utilizado.', extra_tags='error')
+        user = User.objects.filter(email__iexact=email).order_by('id').first()
+        created = user is None
+        if created:
+            user = User.objects.create_user(
+                username=email, email=email, password=secrets.token_urlsafe(32)
+            )
+        elif not user.is_active or user.is_staff:
+            security_logger.warning(f'Login por código recusado: user={user.id}, ip={obter_ip(request)}')
+            messages.error(request, 'Código inválido ou expirado.', extra_tags='error')
             return redirect('login_code_confirm')
+        elif not user.profile.email_verified:
+            # A conta pode ter sido criada por outra pessoa com este e-mail. Quem provou
+            # ser dono dele agora é este usuário; a senha antiga deixa de valer.
+            user.set_password(secrets.token_urlsafe(32))
+            user.save(update_fields=['password'])
 
-        user, created = User.objects.get_or_create(
-            email=login_code_obj.email,
-            defaults={'username': login_code_obj.email}
-        )
-        login_code_obj.used = True
-        login_code_obj.save()
+        request.session.pop('login_code_email', None)
         login(request, user)
 
         carrinho_sessao = request.session.get('carrinho', {})
@@ -369,8 +401,7 @@ def login_code_confirm_view(request):
             messages.success(request, 'Conta criada automaticamente com sucesso! Você já está logado 😊', extra_tags='login')
         else:
             messages.success(request, 'Login realizado com sucesso!', extra_tags='login')
-        next_url = request.session.pop('next_url', 'home')
-        return redirect(next_url)
+        return redirect(_destino_seguro(request, request.session.pop('next_url', 'home')))
     return render(request, 'auth/login_code.html')
 
 
@@ -428,7 +459,7 @@ def search_products_view(request):
     query = request.GET.get('q', '').strip()
     if not query:
         return JsonResponse({'results': []})
-    produtos = Produto.objects.filter(nome__icontains=query)[:5]
+    produtos = Produto.objects.filter(ativo=True, nome__icontains=query)[:5]
     results = [
         {
             'id': produto.id,
@@ -450,19 +481,14 @@ def search_products_view(request):
 def perfil_view(request):
     profile, created = UserProfile.objects.get_or_create(user=request.user)
     if request.method == "POST":
-        profile.nome_completo = request.POST.get("nome_completo", "")
-        profile.cpf = request.POST.get("cpf", "")
-        profile.telefone = request.POST.get("telefone", "")  # ✅ NOVO: salva telefone/WhatsApp
-        profile.cep = request.POST.get("cep", "")
-        profile.rua = request.POST.get("rua", "")
-        profile.numero = request.POST.get("numero", "")
-        profile.complemento = request.POST.get("complemento", "")
-        profile.bairro = request.POST.get("bairro", "")
-        profile.cidade = request.POST.get("cidade", "")
-        profile.estado = request.POST.get("estado", "")
-        profile.save()
-        messages.success(request, "Perfil atualizado com sucesso!")
-        return redirect("perfil")
+        form = PerfilForm(request.POST, instance=profile)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Perfil atualizado com sucesso!")
+            return redirect("perfil")
+        for erros in form.errors.values():
+            for erro in erros:
+                messages.error(request, erro, extra_tags='error')
     return render(request, "auth/perfil.html", {"profile": profile})
 
 
@@ -472,7 +498,7 @@ def perfil_view(request):
 @ratelimit(key='ip', rate='20/m', block=True)
 def buscar_cep(request):
     cep = request.GET.get('cep', '').replace('.', '').replace('-', '')
-    if len(cep) != 8:
+    if len(cep) != 8 or not (cep.isascii() and cep.isdigit()):
         return JsonResponse({'erro': 'CEP inválido'})
     try:
         response = requests.get(f'https://viacep.com.br/ws/{cep}/json/', timeout=5)

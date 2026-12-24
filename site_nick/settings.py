@@ -1,6 +1,8 @@
 import os
 from pathlib import Path
 from decouple import config
+from django.core.exceptions import ImproperlyConfigured
+from django.utils.csp import CSP
 import cloudinary
 import cloudinary.uploader
 import cloudinary.api
@@ -47,6 +49,8 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'django.middleware.csp.ContentSecurityPolicyMiddleware',
+    'django_ratelimit.middleware.RatelimitMiddleware',
 ]
 
 ROOT_URLCONF = 'site_nick.urls'
@@ -73,6 +77,8 @@ TEMPLATES = [
 WSGI_APPLICATION = 'site_nick.wsgi.application'
 
 ENVIRONMENT = config('ENVIRONMENT', default='development')
+if ENVIRONMENT == 'production' and DEBUG:
+    raise ImproperlyConfigured('DEBUG=True não é permitido com ENVIRONMENT=production.')
 
 # ================================================================
 # CACHE — Redis para produção (django-ratelimit requer atomic incr)
@@ -83,39 +89,35 @@ import sys
 import logging
 IS_TESTING = 'test' in sys.argv or 'pytest' in sys.modules
 
+# O Render fica atrás da Cloudflare: REMOTE_ADDR é o IP do proxy, igual para todos.
+RATELIMIT_IP_META_KEY = 'site_nick.client_ip.obter_ip'
+RATELIMIT_VIEW = 'app.views.ratelimited_error'
+
 if ENVIRONMENT == 'production':
-    # Render oferece Redis via variável REDIS_URL (Managed Redis)
     redis_url = config('REDIS_URL', default='')
     if redis_url:
-        # Redis disponível: rate limiting funcional completo
         CACHES = {
             'default': {
                 'BACKEND': 'django.core.cache.backends.redis.RedisCache',
                 'LOCATION': redis_url,
-                'OPTIONS': {
-                    'ssl_cert_reqs': None,  # Render Redis pode não ter cert válido
-                },
                 'KEY_PREFIX': 'mimosdanick',
             }
         }
     else:
-        # SEM Redis em produção: fallback para LocMemCache
-        # ATENÇÃO: rate limiting NÃO funcionará corretamente entre workers do gunicorn
-        # Para ativar rate limiting completo, provisione "Managed Redis" no Render
+        # Sem Redis, cada worker do gunicorn conta sozinho: o limite efetivo é
+        # (limite x nº de workers) e zera a cada restart. É menos preciso, mas
+        # muito melhor do que ficar sem proteção nenhuma contra força bruta.
         CACHES = {
             'default': {
                 'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
                 'LOCATION': 'mimosdanick-prod-fallback',
             }
         }
-        RATELIMIT_ENABLE = False
         SILENCED_SYSTEM_CHECKS = ['django_ratelimit.E003', 'django_ratelimit.W001']
-        # Log de aviso visível no startup
         logging.warning(
-            "⚠️  REDIS_URL não configurada em produção. "
-            "Rate limiting desabilitado (LocMemCache não é shared entre workers). "
-            "No Render: adicione 'Managed Redis' para ativar rate limiting completo."
+            'REDIS_URL não configurada: rate limiting ativo por worker (não compartilhado).'
         )
+    RATELIMIT_ENABLE = True
 elif IS_TESTING:
     # Testes: usar LocMemCache mas silenciar warnings do ratelimit
     # (ratelimit não funciona plenamente sem Redis, mas testes não precisam de rate limiting real)
@@ -170,6 +172,7 @@ if ENVIRONMENT == 'production':
             # SSL obrigatório no Supabase (e em Render PostgreSQL)
             'OPTIONS': {
                 'sslmode': 'require',
+                'connect_timeout': 10,
             },
             # Desabilita server-side cursors para compatibilidade com PgBouncer (pooler)
             # Necessário quando usa Session Pooler (porta 6543)
@@ -244,6 +247,7 @@ EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = config('EMAIL_HOST', default='smtp.gmail.com')
 EMAIL_PORT = config('EMAIL_PORT', cast=int, default=587)
 EMAIL_USE_TLS = config('EMAIL_USE_TLS', cast=bool, default=True)
+EMAIL_TIMEOUT = 10  # SMTP travado não pode prender o worker
 EMAIL_HOST_USER = config('EMAIL_HOST_USER')
 EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD')
 DEFAULT_FROM_EMAIL = 'Mimos da Nick Personalizados <mimosdanickpersonalizados@gmail.com>'
@@ -279,6 +283,14 @@ SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 # ================================================================
 # CABEÇALHOS DE SEGURANÇA (HTTP Security Headers)
 # ================================================================
+# CSP mínima: bloqueia iframe, plugins e <base> injetado. Não restringe scripts,
+# porque os templates ainda usam <script> inline.
+SECURE_CSP = {
+    'frame-ancestors': [CSP.NONE],
+    'object-src': [CSP.NONE],
+    'base-uri': [CSP.SELF],
+}
+
 # Ativos apenas em produção (DEBUG=False)
 if not DEBUG:
     SECURE_BROWSER_XSS_FILTER = True
@@ -302,13 +314,16 @@ LOGGING = {
     'disable_existing_loggers': False,
     'formatters': {
         'verbose': {
+            '()': 'site_nick.log_filters.ScrubFormatter',
             'format': '{levelname} {asctime} {module} {process:d} {thread:d} {message}',
             'style': '{',
         },
         'json': {
+            '()': 'site_nick.log_filters.ScrubFormatter',
             'format': '{"level": "%(levelname)s", "time": "%(asctime)s", "module": "%(module)s", "message": "%(message)s"}',
         },
         'security': {
+            '()': 'site_nick.log_filters.ScrubFormatter',
             'format': '[SECURITY] {levelname} {asctime} {module} {message}',
             'style': '{',
         },
@@ -362,6 +377,11 @@ LOGGING = {
         'django.request': {
             'handlers': ['console_prod', 'security_file'],
             'level': 'ERROR',
+            'propagate': False,
+        },
+        'app.security': {
+            'handlers': ['console', 'console_prod', 'security_file'],
+            'level': 'INFO',
             'propagate': False,
         },
         'pedidos.webhooks': {

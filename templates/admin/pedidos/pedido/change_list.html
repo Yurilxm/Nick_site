@@ -158,6 +158,13 @@
     });
   }
 
+  // Nome e contato vêm do cliente: nunca inserir em innerHTML sem escapar.
+  function esc(valor) {
+    const div = document.createElement('div');
+    div.textContent = valor ?? '';
+    return div.innerHTML.replace(/"/g, '&quot;');
+  }
+
   function getStatusClass(status) {
     return 'status-' + status;
   }
@@ -187,7 +194,7 @@
       }
 
       const itemsHtml = order.itens.map(item =>
-        `${item.produto} (Qtd: ${item.quantidade})`
+        `${esc(item.produto)} (Qtd: ${Number(item.quantidade)})`
       ).join(', ');
 
       html += `
@@ -197,9 +204,9 @@
             <span class="status-badge ${getStatusClass(order.status)}">${getStatusLabel(order.status)}</span>
           </span>
           <span class="order-client">
-            <strong>${order.cliente_nome || order.cliente}</strong>
+            <strong>${esc(order.cliente_nome || order.cliente)}</strong>
             ${order.tipo_entrega === 'retirada' ? '<br><small>📦 Retirada na loja</small>' : ''}
-            ${order.whatsapp_retirada ? `<br><small>📱 ${order.whatsapp_retirada}</small>` : ''}
+            ${order.whatsapp_retirada ? `<br><small>📱 ${esc(order.whatsapp_retirada)}</small>` : ''}
           </span>
           <span class="order-total">R$ ${order.total.toFixed(2).replace('.', ',')}</span>
           <span class="order-time">${formatDateTime(order.criado_em)}</span>

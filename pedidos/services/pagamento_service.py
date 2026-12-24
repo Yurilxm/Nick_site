@@ -36,7 +36,7 @@ def criar_pagamento_pix(pedido, valor=None):
     qr_code_base64 = response.get("point_of_interaction", {}).get("transaction_data", {}).get("qr_code_base64")
 
     if not payment_id:
-        raise ValueError(f"Erro ao criar pagamento PIX: ID do pagamento não retornado. Response: {response}")
+        raise ValueError(f"Erro ao criar pagamento PIX: ID do pagamento não retornado (status={response.get('status')})")
 
     pagamento = Pagamento.objects.create(
         pedido=pedido,
@@ -53,7 +53,7 @@ def criar_pagamento_boleto(pedido):
     boleto_url = response.get("transaction_details", {}).get("external_resource_url")
 
     if not payment_id:
-        raise ValueError(f"Erro ao criar pagamento boleto. Response: {response}")
+        raise ValueError(f"Erro ao criar pagamento boleto (status={response.get('status')})")
 
     pagamento = Pagamento.objects.create(
         pedido=pedido,
@@ -69,12 +69,12 @@ def criar_pagamento_cartao(pedido, token, parcelas, bandeira):
     status = response.get("status", "pendente")
 
     if not payment_id:
-        raise ValueError(f"Erro ao criar pagamento cartão. Response: {response}")
+        raise ValueError(f"Erro ao criar pagamento cartão (status={response.get('status')})")
 
     pagamento = Pagamento.objects.create(
         pedido=pedido,
         metodo="cartao",
         transaction_id=payment_id,
-        status="aprovado" if status == "approved" else status
+        status={"approved": "aprovado", "rejected": "recusado", "cancelled": "recusado"}.get(status, "pendente")
     )
     return pagamento

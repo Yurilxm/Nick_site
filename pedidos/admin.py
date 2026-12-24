@@ -116,6 +116,9 @@ class PedidoAdmin(admin.ModelAdmin):
         "cidade",
     )
 
+    # Sem isto o CPF completo aparecia em um campo editável, ao lado do mascarado.
+    exclude = ("cpf",)
+
     readonly_fields = (
         "usuario",
         "total",
@@ -372,3 +375,12 @@ class PagamentoAdmin(admin.ModelAdmin):
     search_fields = (
         "transaction_id",
     )
+
+    # Registro financeiro: só o gateway/webhook altera.
+    readonly_fields = (
+        "pedido", "metodo", "status", "transaction_id", "idempotency_key",
+        "qr_code", "qr_code_base64", "boleto_url", "pix_expira_em", "criado_em",
+    )
+
+    def has_add_permission(self, request):
+        return False

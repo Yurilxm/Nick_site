@@ -1,3 +1,5 @@
+import uuid
+
 import cloudinary
 import cloudinary.uploader
 from django.core.files.storage import Storage
@@ -9,12 +11,14 @@ class CloudinaryMediaStorage(Storage):
 
     def _save(self, name, content):
         # Remove extensão do public_id
-        public_id = name.rsplit('.', 1)[0]
+        # Sufixo aleatório: sem ele, um visitante que enviasse uma foto com o mesmo
+        # nome de outra substituiria a imagem já aprovada.
+        public_id = f"{name.rsplit('.', 1)[0]}_{uuid.uuid4().hex[:12]}"
         result = cloudinary.uploader.upload(
             content,
             public_id=public_id,
             resource_type='auto',
-            overwrite=True,
+            overwrite=False,
         )
         return result['secure_url']
 

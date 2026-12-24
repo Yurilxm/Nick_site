@@ -5,10 +5,11 @@ import logging
 from django.http import HttpResponse
 from django.conf import settings
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
 from django.db import transaction
 from carrinho.models import Carrinho
 from pedidos.models import Pagamento, Pedido
-from pedidos.services.pedido_service import liberar_estoque_pedido
+from pedidos.services.pedido_service import cancelar_pedido_sem_pagamento, liberar_estoque_pedido
 
 logger = logging.getLogger(__name__)
 
@@ -48,8 +49,22 @@ def _validar_assinatura(request):
     x_request_id = request.headers.get("x-request-id", "")
     data_id = request.GET.get("data.id", "")
 
-    # Monta o manifest conforme documentação do MercadoPago
-    manifest = f"id:{data_id};request-id:{x_request_id};"
+    # Header no formato "ts=....,v1=...."
+    partes = dict(
+        parte.strip().split("=", 1) for parte in x_signature.split(",") if "=" in parte
+    )
+    ts = partes.get("ts", "")
+    hash_recebido = partes.get("v1", "")
+
+    if not (hash_recebido and ts and data_id):
+        logger.warning("Webhook sem ts/v1 em x-signature ou sem data.id; rejeitando.")
+        return False
+
+    # Manifest da documentação: id (minúsculo), request-id (se enviado) e ts.
+    manifest = f"id:{data_id.lower()};"
+    if x_request_id:
+        manifest += f"request-id:{x_request_id};"
+    manifest += f"ts:{ts};"
 
     expected = hmac.new(
         secret.encode("utf-8"),
@@ -57,19 +72,7 @@ def _validar_assinatura(request):
         hashlib.sha256,
     ).hexdigest()
 
-    # Extrai o hash v1 do header x-signature: "ts=....,v1=...."
-    hash_recebido = ""
-    for parte in x_signature.split(","):
-        parte = parte.strip()
-        if parte.startswith("v1="):
-            hash_recebido = parte[3:]
-            break
-
-    if not hash_recebido:
-        logger.warning("Header x-signature sem hash v1; rejeitando webhook.")
-        return False
-
-    return hmac.compare_digest(expected, hash_recebido)
+    return hmac.compare_digest(expected.encode(), hash_recebido.encode())
 
 
 def _processar_webhook_pagamento(pagamento: Pagamento, status_mp: str) -> bool:
@@ -81,7 +84,7 @@ def _processar_webhook_pagamento(pagamento: Pagamento, status_mp: str) -> bool:
 
     # Mapeamento de status do MP para status do nosso sistema
     # approved -> aprovado/pago
-    # cancelled, refunded, chargeback -> cancelado
+    # cancelled, refunded, charged_back -> cancelado
     # pending, in_process -> pendente (mantém)
     # rejected -> recusado
     if status_mp == "approved":
@@ -115,7 +118,7 @@ def _processar_webhook_pagamento(pagamento: Pagamento, status_mp: str) -> bool:
                 logger.info(f"Pedido {pedido.id} cancelado via webhook (payment_id={pagamento.transaction_id}, status_mp={status_mp}); estoque liberado.")
             return True
 
-    elif status_mp == "chback_pending":
+    elif status_mp in ("charged_back", "chback_pending"):
         # Disputa/chargeback iniciado - marca como cancelado para evitar envio
         if pagamento.status != "recusado":
             pagamento.status = "recusado"
@@ -133,6 +136,7 @@ def _processar_webhook_pagamento(pagamento: Pagamento, status_mp: str) -> bool:
         if pagamento.status != "recusado":
             pagamento.status = "recusado"
             pagamento.save(update_fields=["status"])
+            cancelar_pedido_sem_pagamento(pedido)
             logger.info(f"Pagamento {pagamento.id} recusado pelo Mercado Pago (payment_id={pagamento.transaction_id})")
             return True
 
@@ -143,6 +147,7 @@ def _processar_webhook_pagamento(pagamento: Pagamento, status_mp: str) -> bool:
 # @csrf_exempt é necessário: webhooks são chamadas server-to-server sem token CSRF.
 # A segurança é garantida pela validação HMAC em _validar_assinatura().
 @csrf_exempt
+@require_POST
 def webhook_mercadopago(request):
     if not _validar_assinatura(request):
         logger.warning("Webhook Mercado Pago: assinatura inválida ou ausente.")
@@ -154,7 +159,9 @@ def webhook_mercadopago(request):
         logger.warning("Webhook Mercado Pago: body JSON inválido.")
         return HttpResponse(status=400)
 
-    payment_id = data.get("data", {}).get("id")
+    # Prefere o id da URL, que é o coberto pela assinatura.
+    corpo = data.get("data") if isinstance(data, dict) else None
+    payment_id = request.GET.get("data.id") or (corpo.get("id") if isinstance(corpo, dict) else None)
 
     if not payment_id:
         logger.warning("Webhook Mercado Pago: payment_id ausente no payload.")

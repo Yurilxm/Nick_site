@@ -45,7 +45,7 @@ def validar_pedido_com_motivo(pedido):
     # 0. Validação de CPF (opcional para Pix)
     if pedido.cpf:
         if not validar_cpf(pedido.cpf):
-            motivo = f"CPF inválido: {pedido.cpf}"
+            motivo = "CPF inválido"
             logger.warning(f"Pedido {pedido.id} bloqueado: {motivo}")
             return False, motivo
 

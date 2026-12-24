@@ -11,7 +11,9 @@ from .services import obter_carrinho
 from carrinho.services.melhor_envio_service import calcular_frete_melhor_envio
 from carrinho.services.endereco_service import validar_endereco
 from django_ratelimit.decorators import ratelimit
+import json
 import logging
+from site_nick.client_ip import obter_ip
 
 logger = logging.getLogger('carrinho.views')
 
@@ -47,6 +49,36 @@ def traduzir_opcoes(itens):
         item.opcoes_formatadas = opcoes_traduzidas
 
 
+MAX_TEXTO_OPCAO = 500
+
+
+def assinatura_carrinho(carrinho):
+    """Identifica o conteúdo cotado: se o carrinho mudar, o frete precisa ser refeito."""
+    return ",".join(
+        f"{produto}x{qtd}"
+        for produto, qtd in carrinho.itens.order_by("produto_id", "id").values_list("produto_id", "quantidade")
+    )
+
+
+def registrar_frete(request, carrinho, cep, opcoes, opcao=None):
+    """
+    Grava na sessão a cotação feita pelo servidor e a opção escolhida (padrão: a
+    mais barata). O valor cobrado sai sempre daqui, nunca do navegador.
+    """
+    opcao = opcao or opcoes[0]
+    assinatura = assinatura_carrinho(carrinho)
+    request.session["frete_cotacao"] = {"cep": cep, "carrinho": assinatura, "opcoes": opcoes}
+    request.session["frete"] = {
+        "cep": cep,
+        "valor": str(opcao["preco"]),
+        "tipo": opcao["nome"],
+        "prazo": opcao["prazo"],
+        "transportadora": opcao["transportadora"],
+        "carrinho": assinatura,
+    }
+    return request.session["frete"]
+
+
 def validar_e_limpar_frete(request, carrinho):
     """
     Função CENTRAL de validação do frete na sessão.
@@ -55,6 +87,7 @@ def validar_e_limpar_frete(request, carrinho):
       - carrinho vazio
       - frete sem CEP
       - CEP do frete diverge do endereço salvo
+      - carrinho mudou depois da cotação
     """
     if request.session.get("tipo_entrega") == "retirada":
         request.session.pop("frete", None)
@@ -67,6 +100,10 @@ def validar_e_limpar_frete(request, carrinho):
         return
 
     if not frete:
+        return
+
+    if frete.get("carrinho") != assinatura_carrinho(carrinho):
+        request.session.pop("frete", None)
         return
 
     cep_frete = frete.get("cep", "").replace("-", "").strip()
@@ -116,6 +153,12 @@ def adicionar_ao_carrinho(request, produto_id):
             elif valores:
                 opcoes_escolhidas[grupo_id] = valores
 
+    textos = [personalizacao]
+    for valor in opcoes_escolhidas.values():
+        textos.extend(valor if isinstance(valor, list) else [valor])
+    if len(opcoes_escolhidas) > 50 or len(textos) > 200 or any(len(t) > MAX_TEXTO_OPCAO for t in textos):
+        return JsonResponse({"status": "erro", "mensagem": "Personalização muito longa."}, status=400)
+
     if personalizacao:
         opcoes_escolhidas["personalizacao"] = personalizacao
 
@@ -124,7 +167,7 @@ def adicionar_ao_carrinho(request, produto_id):
     ).first()
 
     if item:
-        item.quantidade += quantidade
+        item.quantidade = min(item.quantidade + quantidade, 99)
         item.save()
     else:
         ItemCarrinho.objects.create(
@@ -135,7 +178,7 @@ def adicionar_ao_carrinho(request, produto_id):
             opcoes=opcoes_escolhidas
         )
 
-    logger.info(f'Item adicionado ao carrinho: produto={produto_id}, qtd={quantidade}, ip={request.META.get("REMOTE_ADDR")}')
+    logger.info(f'Item adicionado ao carrinho: produto={produto_id}, qtd={quantidade}, ip={obter_ip(request)}')
 
     if request.headers.get("x-requested-with") == "XMLHttpRequest":
         return JsonResponse({"status": "ok"})
@@ -277,7 +320,7 @@ def calcular_frete(request):
     carrinho = obter_carrinho(request)
     itens = carrinho.itens.select_related("produto")
 
-    if not cep or len(cep) != 8:
+    if len(cep) != 8 or not (cep.isascii() and cep.isdigit()):
         return JsonResponse({"status": "erro", "mensagem": "CEP inválido."})
     if not itens.exists():
         return JsonResponse({"status": "erro", "mensagem": "Carrinho vazio."})
@@ -286,30 +329,27 @@ def calcular_frete(request):
     if not opcoes:
         return JsonResponse({"status": "erro", "mensagem": "Não foi possível calcular o frete para este CEP."})
 
-    melhor = opcoes[0]
-    request.session["frete"] = {
-        "cep": cep,
-        "valor": str(melhor["preco"]),
-        "tipo": melhor["nome"],
-        "prazo": melhor["prazo"],
-        "transportadora": melhor["transportadora"],
-    }
-    logger.info(f'Frete calculado: cep={cep}, ip={request.META.get("REMOTE_ADDR")}')
+    registrar_frete(request, carrinho, cep, opcoes)
+    logger.info(f'Frete calculado: ip={obter_ip(request)}')
     return JsonResponse({"status": "ok", "opcoes": opcoes, "frete": request.session["frete"]})
 
 
 @require_POST
 @ratelimit(key='user_or_ip', rate='30/m', block=True)
 def selecionar_frete(request):
-    import json
-    data = json.loads(request.body)
-    request.session["frete"] = {
-        "cep": data.get("cep"),
-        "valor": str(data.get("valor")),
-        "tipo": data.get("nome"),
-        "prazo": data.get("prazo"),
-        "transportadora": data.get("transportadora"),
-    }
+    # O navegador escolhe apenas o ID; preço e prazo vêm da cotação do servidor.
+    try:
+        opcao_id = str(json.loads(request.body)["id"])
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({"status": "erro", "mensagem": "Opção de frete inválida."}, status=400)
+
+    carrinho = obter_carrinho(request)
+    cotacao = request.session.get("frete_cotacao") or {}
+    opcao = next((o for o in cotacao.get("opcoes", []) if str(o["id"]) == opcao_id), None)
+    if not opcao or cotacao.get("carrinho") != assinatura_carrinho(carrinho):
+        return JsonResponse({"status": "erro", "mensagem": "Calcule o frete novamente."}, status=400)
+
+    registrar_frete(request, carrinho, cotacao["cep"], cotacao["opcoes"], opcao)
     return JsonResponse({"status": "ok"})
 
 
@@ -327,12 +367,12 @@ def finalizar_compra(request):
     total_produtos = calcular_total_produtos(carrinho)
 
     if request.method == "POST":
-        tipo_entrega = request.POST.get("tipo_entrega", "entrega")
+        tipo_entrega = "retirada" if request.POST.get("tipo_entrega") == "retirada" else "entrega"
         request.session["tipo_entrega"] = tipo_entrega
 
         if tipo_entrega == "retirada":
             nome = request.POST.get("nome_completo") or request.POST.get("nome_completo_retirada", "")
-            whatsapp = ''.join(filter(str.isdigit, request.POST.get("whatsapp_retirada", "")))
+            whatsapp = ''.join(filter(str.isdigit, request.POST.get("whatsapp_retirada", "")))[:20]
             request.session.pop("frete", None)
             request.session["endereco"] = {
                 "nome_completo": nome,
@@ -354,7 +394,7 @@ def finalizar_compra(request):
             }
             validar_e_limpar_frete(request, carrinho)
 
-        logger.info(f'Finalizar compra: user={request.user.id}, tipo={tipo_entrega}, ip={request.META.get("REMOTE_ADDR")}')
+        logger.info(f'Finalizar compra: user={request.user.id}, tipo={tipo_entrega}, ip={obter_ip(request)}')
         return redirect("pedidos:pagamento")
 
     # GET
@@ -399,15 +439,7 @@ def finalizar_compra(request):
         if not frete and endereco.get("cep"):
             opcoes = calcular_frete_melhor_envio(endereco["cep"], itens)
             if opcoes:
-                melhor = opcoes[0]
-                request.session["frete"] = {
-                    "cep":            endereco["cep"],
-                    "valor":          str(melhor["preco"]),
-                    "tipo":           melhor["nome"],
-                    "prazo":          melhor["prazo"],
-                    "transportadora": melhor["transportadora"],
-                }
-                frete = request.session["frete"]
+                frete = registrar_frete(request, carrinho, endereco["cep"], opcoes)
 
         if frete and not endereco.get("cep"):
             endereco = {**endereco, "cep": frete.get("cep", "")}

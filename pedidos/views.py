@@ -1,6 +1,6 @@
 from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
 from django.conf import settings
 from django.http import JsonResponse, HttpResponse
 from django.core.exceptions import ValidationError
@@ -8,9 +8,10 @@ from django.db import transaction, connection
 from django.utils import timezone
 from carrinho.services import obter_carrinho
 from carrinho.services.melhor_envio_service import calcular_frete_melhor_envio
-from carrinho.views import validar_e_limpar_frete
+from carrinho.views import registrar_frete, validar_e_limpar_frete
+from site_nick.client_ip import obter_ip
 from .models import Pedido
-from pedidos.services.pedido_service import criar_pedido, liberar_estoque_pedido
+from pedidos.services.pedido_service import cancelar_pedido_sem_pagamento, criar_pedido, liberar_estoque_pedido
 from pedidos.services.pagamento_service import (
     criar_pagamento_pix,
     criar_pagamento_boleto,
@@ -136,14 +137,7 @@ def pagamento(request):
         if endereco.get("cep") and not request.session.get("frete"):
             opcoes = calcular_frete_melhor_envio(endereco["cep"], itens)
             if opcoes:
-                melhor = opcoes[0]
-                request.session["frete"] = {
-                    "cep":            endereco["cep"],
-                    "valor":          str(melhor["preco"]),
-                    "tipo":           melhor["nome"],
-                    "prazo":          melhor["prazo"],
-                    "transportadora": melhor["transportadora"],
-                }
+                registrar_frete(request, carrinho, endereco["cep"], opcoes)
         frete = request.session.get("frete")
 
     valor_frete = Decimal(frete["valor"]) if frete and not is_retirada else Decimal("0.00")
@@ -158,7 +152,7 @@ def pagamento(request):
     if request.method == "POST":
         # Proteção contra cliques duplos / submissões repetidas
         if not _checkout_lock_acquire(request):
-            logger.warning(f'Checkout bloqueado (duplo clique): user={request.user.id}, ip={request.META.get("REMOTE_ADDR")}')
+            logger.warning(f'Checkout bloqueado (duplo clique): user={request.user.id}, ip={obter_ip(request)}')
             return JsonResponse({
                 "status": "erro",
                 "mensagem": "Uma solicitação de pagamento já está em processamento. Aguarde um momento."
@@ -180,6 +174,13 @@ def pagamento(request):
                 if not eh_valido:
                     return JsonResponse({"status": "erro", "mensagens": erros}, status=400)
 
+                # Sem cotação válida o pedido sairia com frete zero.
+                if not frete_sessao.get("valor"):
+                    return JsonResponse({
+                        "status": "erro",
+                        "mensagem": "Não foi possível calcular o frete. Volte ao carrinho e tente novamente."
+                    }, status=400)
+
             cpf = request.POST.get("cpf") or request.POST.get("cpf-boleto") or ""
             cpf_limpo = ''.join(filter(str.isdigit, cpf))
 
@@ -189,6 +190,7 @@ def pagamento(request):
             else:
                 cpf_limpo = None
 
+            pedido = None
             try:
                 pedido = criar_pedido(
                     usuario=request.user,
@@ -218,7 +220,7 @@ def pagamento(request):
                     }, status=400)
 
                 if metodo == "pix":
-                    pagamento_obj = criar_pagamento_pix(pedido, valor=total_com_desconto)
+                    pagamento_obj = criar_pagamento_pix(pedido, valor=pedido.total * Decimal("0.95"))
                     _salvar_dados_no_profile(request.user, endereco, telefone=whatsapp_retirada)
                     request.session.pop("resumo_checkout", None)
                     request.session.pop("frete", None)
@@ -258,14 +260,17 @@ def pagamento(request):
                         logger.info(f'Pagamento cartão aprovado: pedido={pedido.id}, user={request.user.id}')
                         return redirect("pedidos:pedido_confirmado", pedido_id=pedido.id)
 
-                    pedido.status = "aguardando_pagamento"
-                    pedido.save()
+                    if pagamento_obj.status == "recusado":
+                        cancelar_pedido_sem_pagamento(pedido)
                     return redirect("pedidos:pagamento")
 
             except ValidationError as e:
                 return JsonResponse({"status": "erro", "mensagem": str(e)}, status=400)
             except Exception:
                 logger.exception(f"Erro inesperado ao processar pedido: user={request.user.id}")
+                # Sem cobrança criada, o estoque não pode ficar preso.
+                if pedido is not None and not pedido.pagamentos.exists():
+                    cancelar_pedido_sem_pagamento(pedido)
                 return JsonResponse({"status": "erro", "mensagem": "Erro interno. Tente novamente mais tarde."}, status=500)
         finally:
             # Sempre libera o lock ao final
@@ -323,13 +328,14 @@ def pedido_detalhe(request, pedido_id):
     return render(request, "pedidos/pedido_detalhe.html", {"pedido": pedido})
 
 
+@login_required
 def pedido_enviado(request, pedido_id):
     pedido = get_object_or_404(Pedido, id=pedido_id, usuario=request.user)
     return render(request, "pedidos/pedido_enviado.html", {"pedido": pedido})
 
 
 @require_POST
-@ratelimit(key='user', rate='30/m', block=True)
+@ratelimit(key='user_or_ip', rate='30/m', block=True)
 def salvar_endereco(request):
     data = {
         "nome":        request.POST.get("nome"),
@@ -376,6 +382,7 @@ def health_check(request):
 # PAINEL DE PEDIDOS AO VIVO (Live Orders Dashboard)
 # ================================================================
 @staff_member_required
+@permission_required('pedidos.view_pedido', raise_exception=True)
 @require_GET
 @ratelimit(key='user', rate='120/m', block=True)
 def live_orders(request):

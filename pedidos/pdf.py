@@ -51,7 +51,7 @@ def gerar_ficha_pdf(request, pedido_id):
         raise Http404("Pedido não encontrado.")
 
     # Verificação de permissão: dono do pedido ou staff
-    if not (request.user.is_staff or pedido.usuario_id == request.user.id):
+    if not (request.user.has_perm("pedidos.view_pedido") or pedido.usuario_id == request.user.id):
         raise Http404("Pedido não encontrado.")
 
     response = HttpResponse(content_type="application/pdf")

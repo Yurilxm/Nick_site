@@ -1,7 +1,7 @@
 from django.test import TestCase, Client
 from django.test.utils import override_settings
 from django.urls import reverse
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Permission, User
 from unittest.mock import patch, MagicMock
 from decimal import Decimal
 from produtos.models import Produto, Categoria
@@ -657,6 +657,7 @@ class LiveOrdersTests(TestCase):
         )
         self.user_staff.profile.email_verified = True
         self.user_staff.profile.save()
+        self.user_staff.user_permissions.add(Permission.objects.get(codename='view_pedido'))
 
         self.user_comum = User.objects.create_user(
             username='comum@example.com', email='comum@example.com', password='password123', is_staff=False

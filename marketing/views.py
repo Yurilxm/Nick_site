@@ -4,6 +4,7 @@ from django.views.decorators.http import require_POST
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
+from django_ratelimit.decorators import ratelimit
 from .models import EmailMarketing
 
 
@@ -15,6 +16,7 @@ def _referer_seguro(request):
 
 
 @require_POST
+@ratelimit(key='ip', rate='5/m', block=True)
 def cadastrar_email_marketing(request):
     email = request.POST.get("email", "").strip()
 
