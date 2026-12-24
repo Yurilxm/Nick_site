@@ -1,67 +1,58 @@
 name: Keep-Alive / Health Check
 
+# Mantém ativo o projeto Supabase (plano gratuito pausa por baixa atividade em 7 dias).
+# A cadência antiga (1 ping a cada 3 dias) não bastou: dois pings agendados passaram
+# e o projeto foi pausado mesmo assim. Um projeto já pausado NÃO volta com pings:
+# é preciso clicar em "Restore project" no painel do Supabase.
+#
+# Em repositório público, o GitHub desativa agendamentos após 60 dias sem commits.
+
 on:
   schedule:
-    - cron: '0 3 */3 * *'
+    - cron: '23 */6 * * *' # a cada 6 horas, fora da hora cheia (menos atraso no GitHub)
   workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keep-alive
+  cancel-in-progress: false
 
 jobs:
   ping:
     name: Ping Health Endpoint
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Ping /health/ endpoint with retries
+      - name: Verificar aplicação e banco
+        env:
+          URL: ${{ secrets.APP_HEALTH_URL }}
         run: |
-          set -euo pipefail
-          URL="${{ secrets.APP_HEALTH_URL }}"
           if [ -z "$URL" ]; then
-            echo "Secret APP_HEALTH_URL nao configurada no repositorio."
+            echo "::error::Secret APP_HEALTH_URL não configurada no repositório."
             exit 1
           fi
 
-          MAX_ATTEMPTS=3
-          CURL_TIMEOUT=120
-          ATTEMPT=1
+          code=000
+          for tentativa in 1 2 3; do
+            # Sem --fail: o corpo do 503 diz se o problema é o banco.
+            code=$(curl -sS --max-time 120 -o corpo.json -w '%{http_code}' "$URL") || code=000
+            status=$(jq -r '.status // empty' corpo.json 2>/dev/null || true)
+            banco=$(jq -r '.database // empty' corpo.json 2>/dev/null || true)
+            echo "Tentativa $tentativa/3: HTTP $code, status=${status:-?}, database=${banco:-?}"
 
-          # Cria script Python temporario para validar JSON (evita problemas de quoting no YAML)
-          printf "import json, os, sys\nresp = os.environ.get('RESP', '')\nif not resp:\n    print('Variavel RESP nao definida')\n    sys.exit(1)\ntry:\n    data = json.loads(resp)\nexcept json.JSONDecodeError as e:\n    print('Falha ao parsear JSON: ' + str(e))\n    print('Resposta bruta: ' + resp)\n    sys.exit(1)\nif data.get('status') == 'healthy' and data.get('database') == 'ok':\n    print('Banco saudavel e servico ativo')\n    sys.exit(0)\nelse:\n    print('Health check reportou problema: ' + str(data))\n    sys.exit(1)\n" > /tmp/validate_health.py
-
-          while [ $ATTEMPT -le $MAX_ATTEMPTS ]; do
-            echo "Tentativa $ATTEMPT/$MAX_ATTEMPTS - Pingando: $URL (timeout: ${CURL_TIMEOUT}s)"
-
-            response=$(curl -fsS --max-time "$CURL_TIMEOUT" "$URL" 2>&1) && {
-              echo "Resposta recebida na tentativa $ATTEMPT"
-
-              # Valida JSON usando script temporario
-              RESP="$response" python3 /tmp/validate_health.py
-
-              PY_EXIT=$?
-              if [ $PY_EXIT -eq 0 ]; then
-                echo "Health check passou com sucesso na tentativa $ATTEMPT"
-                exit 0
-              else
-                echo "Health check falhou na validacao JSON (tentativa $ATTEMPT)"
-              fi
-            } || {
-              echo "Falha na requisicao (tentativa $ATTEMPT): $response"
-            }
-
-            if [ $ATTEMPT -lt $MAX_ATTEMPTS ]; then
-              echo "Aguardando 10s antes da proxima tentativa..."
-              sleep 10
+            if [ "$code" = "200" ] && [ "$status" = "healthy" ] && [ "$banco" = "ok" ]; then
+              echo "Aplicação e banco saudáveis."
+              exit 0
             fi
-
-            ATTEMPT=$((ATTEMPT + 1))
+            [ "$tentativa" -lt 3 ] && sleep 20
           done
 
-          echo "Todas as $MAX_ATTEMPTS tentativas falharam apos ${CURL_TIMEOUT}s cada"
+          if [ "${banco:-}" = "error" ]; then
+            echo "::error::A aplicação respondeu, mas não alcançou o banco. Veja se o projeto está pausado no painel do Supabase (Restore project)."
+          elif [ "$code" = "000" ]; then
+            echo "::error::Sem resposta do servidor. Verifique o serviço no Render e a URL da secret."
+          else
+            echo "::error::Resposta inesperada (HTTP $code). Verifique os logs do Render e a URL da secret."
+          fi
           exit 1
-
-      - name: Log success
-        if: success()
-        run: echo "Keep-alive concluido com sucesso em $(date -u)"
-
-      - name: Log failure
-        if: failure()
-        run: echo "Keep-alive falhou em $(date -u)"

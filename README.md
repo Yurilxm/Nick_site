@@ -4,7 +4,7 @@
 [![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Supabase](https://img.shields.io/badge/Supabase-Ready-3ECF8E?logo=supabase&logoColor=white)](https://supabase.com/)
-[![Tests](https://img.shields.io/badge/Tests-70%20passing-brightgreen)](https://github.com/)
+[![Tests](https://img.shields.io/badge/Tests-96%20tests-brightgreen)](https://github.com/)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 E-commerce completo para **Mimos da Nick Personalizados** — loja de produtos personalizados artesanais. Desenvolvido com Django 6.1, preparado para produção no **Render** com banco **Supabase (PostgreSQL gerenciado)**, integração **Mercado Pago** (PIX, cartão, boleto), **Melhor Envio** para frete, **Cloudinary** para mídia e **Whitenoise** para estáticos.
@@ -17,11 +17,11 @@ E-commerce completo para **Mimos da Nick Personalizados** — loja de produtos p
 |------|---------------|
 | **Concorrência & Estoque** | Reserva atômica com `select_for_update()`, modelo flexível: *sob encomenda* (`controlar_estoque=False`) vs *estoque controlado* (`estoque=N`) |
 | **Idempotência** | Webhook Mercado Pago com log deduplicado (`select_for_update`); checkout com lock de sessão (30s TTL) anti-duplo-clique |
-| **Segurança** | HMAC validation no webhook; antifraude no pedido; CPF mascarado (LGPD) no admin/PDF; `@staff_member_required` no painel ao vivo; **Rate limiting** (`django-ratelimit`) em login, checkout, pagamento, webhooks, health check, live orders; **Logging LGPD** com `ScrubSensitiveFilter` (mascara senhas, tokens, CPF, cartões, PII); **Redis** obrigatório em produção para rate limiting (fallback gracioso sem Redis) |
-| **Observabilidade** | Health check `/pedidos/health/` (`SELECT 1`); GitHub Actions keep-alive a cada 3 dias para Supabase free tier |
+| **Segurança** | HMAC validation no webhook; antifraude no pedido; CPF mascarado (LGPD) no admin/PDF; `@staff_member_required` no painel ao vivo; **Rate limiting** (`django-ratelimit`) em login, checkout, pagamento, webhooks, health check, live orders; **Logging LGPD** com `ScrubSensitiveFilter` (mascara senhas, tokens, CPF, cartões, PII); rate limiting ativo por worker sem Redis e compartilhado com `REDIS_URL` |
+| **Observabilidade** | Health check `/pedidos/health/` (`SELECT 1`); GitHub Actions keep-alive a cada 6 horas para Supabase free tier |
 | **Admin em tempo real** | Painel "Pedidos ao Vivo" no changelist do admin — polling 15s via `fetch()`, highlight visual de pedidos novos pagos |
 | **Connection Pooling** | Auto-detecta Supabase Pooler (PgBouncer porta 6543): `CONN_MAX_AGE=0`, `DISABLE_SERVER_SIDE_CURSORS=True`, `sslmode=require` |
-| **Testes** | 70 testes (pytest/Django TestCase) cobrindo: estoque, webhooks, checkout, PDF, admin, health check, live orders |
+| **Testes** | 96 testes (pytest/Django TestCase) cobrindo: estoque, webhooks, checkout, PDF, admin, health check, live orders |
 
 ---
 
@@ -36,7 +36,7 @@ Nick_site/
 ├── marketing/              # Newsletter, contatos, landing pages
 ├── site_nick/              # Settings, wsgi, storage (Cloudinary), URLs root
 ├── templates/              # Templates base + admin customizado (live orders)
-├── .github/workflows/      # keep-alive.yml (health check ping a cada 3 dias)
+├── .github/workflows/      # keep-alive.yml (health check ping a cada 6 horas)
 ├── manage.py
 ├── requirements.txt
 ├── requirements-dev.txt
@@ -76,7 +76,7 @@ Nick_site/
 - **Admin Actions**: Transições de status validadas (`STATUS_TRANSICOES_VALIDAS`) + `transaction.atomic()`
 - **Headers**: `SECURE_PROXY_SSL_HEADER`, HSTS (1 ano), SSL Redirect, Secure Cookies, `CSRF_COOKIE_HTTPONLY`, CSP-ready, Referrer-Policy, `X-Frame-Options: DENY`
 - **Auth**: Login por senha **ou** código por e-mail; verificação de e-mail obrigatória; reset de senha seguro
-- **Cache/Rate Limit Produção**: Redis (Managed Redis no Render) obrigatório para `atomic increment`; fallback gracioso sem Redis (rate limiting desabilitado, aviso no log)
+- **Cache/Rate Limit Produção**: sem `REDIS_URL` cada worker conta sozinho; com Redis (Render Key Value) o limite é compartilhado. IP real via `CF-Connecting-IP`
 
 ---
 
@@ -129,10 +129,10 @@ GET /pedidos/health/
 
 ### GitHub Actions Keep-Alive
 Arquivo: `.github/workflows/keep-alive.yml`
-- Executa a cada **3 dias** (`0 3 */3 * *`)
-- Faz `curl` na `APP_HEALTH_URL` (secret do repo) com **3 retries**, `timeout=120s`, pausa `10s` entre tentativas
-- Valida `database: ok` no JSON via script Python temporário (sem heredoc — evita erro de sintaxe no Actions)
-- Impede pausa do **Supabase free tier** (pausa após 7 dias inativo)
+- Executa a cada **6 horas** (`23 */6 * * *`); a cadência antiga de 3 dias não evitou a pausa
+- Faz `curl` na `APP_HEALTH_URL` (secret do repo) com **3 retries**, `timeout=120s`, pausa `20s` entre tentativas
+- Valida `status` e `database` no JSON com `jq` e informa se a falha é do banco, do Render ou da URL
+- Reduz o risco de pausa do **Supabase free tier** (baixa atividade em 7 dias). Projeto já pausado só volta com **Restore project** no painel
 
 ---
 
@@ -242,7 +242,7 @@ Consulte **`.env.example`** para versão documentada completa.
 ## 🧪 Testes
 
 ```bash
-# Todos os testes (70)
+# Todos os testes (96)
 python manage.py test
 
 # Por app
