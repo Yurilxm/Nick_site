@@ -7,9 +7,8 @@ from django.conf import settings
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from django.db import transaction
-from carrinho.models import Carrinho
-from pedidos.models import Pagamento, Pedido
-from pedidos.services.pedido_service import cancelar_pedido_sem_pagamento, liberar_estoque_pedido
+from pedidos.models import Pagamento
+from pedidos.services.status_pagamento_service import aplicar_status_mercadopago
 
 logger = logging.getLogger(__name__)
 
@@ -75,75 +74,6 @@ def _validar_assinatura(request):
     return hmac.compare_digest(expected.encode(), hash_recebido.encode())
 
 
-def _processar_webhook_pagamento(pagamento: Pagamento, status_mp: str) -> bool:
-    """
-    Processa a mudança de status do pagamento conforme o status do Mercado Pago.
-    Retorna True se o pedido foi alterado, False caso contrário.
-    """
-    pedido = pagamento.pedido
-
-    # Mapeamento de status do MP para status do nosso sistema
-    # approved -> aprovado/pago
-    # cancelled, refunded, charged_back -> cancelado
-    # pending, in_process -> pendente (mantém)
-    # rejected -> recusado
-    if status_mp == "approved":
-        if pagamento.status != "aprovado":
-            pagamento.status = "aprovado"
-            pagamento.save(update_fields=["status"])
-
-            if pedido.status != "pago":
-                pedido.status = "pago"
-                pedido.save(update_fields=["status"])
-                logger.info(f"Pedido {pedido.id} marcado como pago via webhook (payment_id={pagamento.transaction_id})")
-
-                # Limpa carrinho do usuário
-                if pedido.usuario:
-                    carrinho = Carrinho.objects.filter(usuario=pedido.usuario, ativo=True).first()
-                    if carrinho:
-                        carrinho.itens.all().delete()
-            return True
-
-    elif status_mp in ("cancelled", "refunded"):
-        # Cancelamento ou estorno total
-        if pagamento.status != "recusado":
-            pagamento.status = "recusado"
-            pagamento.save(update_fields=["status"])
-
-            if pedido.status not in ("cancelado", "expirado"):
-                # Libera estoque reservado antes de cancelar
-                liberar_estoque_pedido(pedido)
-                pedido.status = "cancelado"
-                pedido.save(update_fields=["status"])
-                logger.info(f"Pedido {pedido.id} cancelado via webhook (payment_id={pagamento.transaction_id}, status_mp={status_mp}); estoque liberado.")
-            return True
-
-    elif status_mp in ("charged_back", "chback_pending"):
-        # Disputa/chargeback iniciado - marca como cancelado para evitar envio
-        if pagamento.status != "recusado":
-            pagamento.status = "recusado"
-            pagamento.save(update_fields=["status"])
-
-            if pedido.status not in ("cancelado", "expirado"):
-                # Libera estoque reservado
-                liberar_estoque_pedido(pedido)
-                pedido.status = "cancelado"
-                pedido.save(update_fields=["status"])
-                logger.warning(f"Pedido {pedido.id} cancelado devido a chargeback pendente (payment_id={pagamento.transaction_id}); estoque liberado.")
-            return True
-
-    elif status_mp == "rejected":
-        if pagamento.status != "recusado":
-            pagamento.status = "recusado"
-            pagamento.save(update_fields=["status"])
-            cancelar_pedido_sem_pagamento(pedido)
-            logger.info(f"Pagamento {pagamento.id} recusado pelo Mercado Pago (payment_id={pagamento.transaction_id})")
-            return True
-
-    # pending, in_process -> mantém pendente, não faz nada
-    return False
-
-
 # @csrf_exempt é necessário: webhooks são chamadas server-to-server sem token CSRF.
 # A segurança é garantida pela validação HMAC em _validar_assinatura().
 @csrf_exempt
@@ -196,7 +126,7 @@ def webhook_mercadopago(request):
                 return HttpResponse(status=200)
 
             # Processa a mudança de status
-            _processar_webhook_pagamento(pagamento, status_mp)
+            aplicar_status_mercadopago(pagamento, status_mp)
 
     except Exception as e:
         logger.exception(f"Erro ao processar webhook do pagamento {payment_id}: {e}")

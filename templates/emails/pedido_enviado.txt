@@ -1,0 +1,10 @@
+{% autoescape off %}Olá, {{ pedido.usuario.first_name|default:"cliente" }}!
+
+{% if pedido.is_retirada %}Seu pedido #{{ pedido.id }} está pronto para retirada na loja.{% else %}Seu pedido #{{ pedido.id }} foi enviado e está a caminho.{% endif %}
+
+Itens:
+{% for item in itens %}- {{ item.quantidade }}x {{ item.produto.nome }}
+{% endfor %}
+Acompanhe em: {{ url_pedidos }}
+
+Mimos da Nick{% endautoescape %}

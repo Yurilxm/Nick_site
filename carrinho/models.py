@@ -8,6 +8,7 @@ class Carrinho(models.Model):
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True, related_name='carrinhos')
     criado_em = models.DateTimeField(auto_now_add=True)
     ativo = models.BooleanField(default=True)
+    checkout_em = models.DateTimeField(null=True, blank=True, editable=False)
 
     def __str__(self):
         if self.usuario:

@@ -1,0 +1,34 @@
+name: Expirar PIX vencidos
+
+# Rede de segurança: o Mercado Pago já cancela o PIX no prazo e avisa pelo webhook.
+# Esta tarefa cobre avisos perdidos e devolve o estoque reservado.
+# Secrets: APP_HEALTH_URL (já existe) e TAREFAS_TOKEN (igual ao do Render).
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: expirar-pix
+  cancel-in-progress: false
+
+jobs:
+  expirar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Chamar tarefa
+        env:
+          HEALTH_URL: ${{ secrets.APP_HEALTH_URL }}
+          TOKEN: ${{ secrets.TAREFAS_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$HEALTH_URL" ]; then
+            echo "::warning::TAREFAS_TOKEN ou APP_HEALTH_URL não configurada; tarefa ignorada."
+            exit 0
+          fi
+          curl -sS --fail-with-body --max-time 120 -X POST \
+            -H "Authorization: Bearer $TOKEN" \
+            "${HEALTH_URL%health/}tarefas/expirar-pix/"

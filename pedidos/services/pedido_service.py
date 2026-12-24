@@ -70,7 +70,7 @@ def criar_pedido(usuario, carrinho, frete, endereco, cpf=None):
             # ✅ CRIA O PEDIDO
             pedido = Pedido.objects.create(
                 usuario=usuario,
-                nome_cliente=endereco.get("nome", ""),
+                nome_cliente=endereco.get("nome_completo") or endereco.get("nome") or "",
                 total=total,
                 cep_entrega=endereco.get("cep", ""),
                 rua=endereco.get("rua", ""),
@@ -118,6 +118,23 @@ def cancelar_pedido_sem_pagamento(pedido):
         atual.save(update_fields=["status"])
     pedido.status = "cancelado"
     return True
+
+
+def reservar_estoque_novamente(pedido):
+    """
+    Baixa outra vez o estoque de um pedido pago após expirar. Se já foi vendido,
+    zera e avisa: o cliente pagou, então a equipe precisa repor ou estornar.
+    """
+    from produtos.models import Produto
+
+    for item in pedido.itens.all():
+        produto = Produto.objects.select_for_update().get(pk=item.produto_id)
+        if not produto.controlar_estoque:
+            continue
+        if produto.estoque < item.quantidade:
+            logger.error(f"Pedido {pedido.id} pago após expirar sem estoque do produto {produto.id}")
+        produto.estoque = max(produto.estoque - item.quantidade, 0)
+        produto.save(update_fields=["estoque", "atualizado_em"])
 
 
 def liberar_estoque_pedido(pedido):

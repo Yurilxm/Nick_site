@@ -5,6 +5,7 @@ cloudinary==1.44.1
 Django==6.1.4
 django-admin-sortable2==2.3.1
 django-cloudinary-storage==0.3.0
+django-otp==1.8.1
 django-ratelimit==4.1.0
 django-storages==1.14.6
 gunicorn==25.2.0
@@ -18,6 +19,7 @@ python-dotenv==1.2.3
 redis==8.2.1
 reportlab==4.4.10
 requests==2.33.0
+segno==1.6.6
 six==1.17.0
 sqlparse==0.6.1
 tzdata==2025.3

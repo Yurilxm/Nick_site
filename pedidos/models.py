@@ -1,4 +1,4 @@
-from django.db import models
+from django.db import models, transaction
 from django.conf import settings
 import logging
 import uuid
@@ -70,31 +70,31 @@ class Pedido(models.Model):
     def save(self, *args, **kwargs):
         from pedidos.services.email_service import (
             enviar_email_pedido_confirmado,
-            enviar_email_pedido_enviado
+            enviar_email_pedido_enviado,
         )
 
-        is_update = self.pk is not None
-
-        if is_update:
-            old = Pedido.objects.filter(pk=self.pk).first()
-
-            if old and old.status != self.status:
-                if self.status == "pago":
-                    if self.usuario and self.usuario.email:
-                        self._enviar_email(enviar_email_pedido_confirmado)
-
-                if self.status == "enviado":
-                    if self.usuario and self.usuario.email:
-                        self._enviar_email(enviar_email_pedido_enviado)
+        anterior = None
+        if self.pk is not None:
+            anterior = Pedido.objects.filter(pk=self.pk).values_list("status", flat=True).first()
 
         super().save(*args, **kwargs)
 
+        enviar = {
+            "pago": enviar_email_pedido_confirmado,
+            "enviado": enviar_email_pedido_enviado,
+        }.get(self.status)
+        if enviar and anterior and anterior != self.status and self.usuario and self.usuario.email:
+            # Só depois do commit: um SMTP lento não segura o banco, e não sai
+            # e-mail de uma mudança que acabou desfeita.
+            transaction.on_commit(lambda: self._enviar_email(enviar))
+
     def _enviar_email(self, funcao):
-        # Falha de e-mail não pode desfazer a confirmação de um pagamento.
+        # Falha de e-mail não pode desfazer a mudança de status. Só o tipo do erro vai
+        # para o log: a mensagem do SMTP costuma conter o endereço do cliente.
         try:
             funcao(self)
-        except Exception:
-            logger.exception(f"Falha ao enviar e-mail do pedido {self.pk}")
+        except Exception as e:
+            logger.error(f"Falha ao enviar e-mail do pedido {self.pk}: {type(e).__name__}")
 
     @property
     def total_produtos(self):

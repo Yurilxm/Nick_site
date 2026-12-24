@@ -282,7 +282,6 @@ class NovosTestesCriticos(TestCase):
         Simula race condition definindo o lock na sessão antes do segundo POST.
         """
         from django.utils import timezone
-        from pedidos.views import CHECKOUT_LOCK_SESSION_KEY
 
         produto = Produto.objects.create(nome='Caneca Teste', slug='caneca-teste-duplo', preco=Decimal('29.90'), ativo=True)
         produto.categoria.add(self.categoria)
@@ -318,14 +317,8 @@ class NovosTestesCriticos(TestCase):
         response1 = self.client.post(reverse('pedidos:pagamento'), {'metodo': 'pix'})
         self.assertEqual(response1.status_code, 200, f"Primeiro POST falhou: {response1.status_code}")
 
-        # Simula race condition: define lock manualmente na sessão ANTES do segundo POST
-        # (como se o primeiro request ainda estivesse processando)
-        session = self.client.session
-        session[CHECKOUT_LOCK_SESSION_KEY] = {
-            "timestamp": timezone.now().timestamp(),
-            "user_id": self.user.id,
-        }
-        session.save()
+        # Simula o primeiro request ainda em processamento
+        Carrinho.objects.filter(pk=carrinho.pk).update(checkout_em=timezone.now())
 
         # Segundo POST - deve ser bloqueado pelo lock (429)
         response2 = self.client.post(reverse('pedidos:pagamento'), {'metodo': 'pix'})

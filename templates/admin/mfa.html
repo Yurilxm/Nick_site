@@ -1,0 +1,48 @@
+{% load static %}<!doctype html>
+<html lang="pt-br">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Verificação em duas etapas - Mimos da Nick</title>
+    <link rel="stylesheet" href="{% static 'admin/css/custom_login.css' %}" />
+  </head>
+  <body>
+    <div class="login-container">
+      <div class="brand">
+        <span class="brand-icon">🔐</span>
+        <h1>Mimos da Nick</h1>
+        <p>Verificação em duas etapas</p>
+      </div>
+
+      {% if codigos %}
+      <p>Pronto! Guarde estes códigos de reserva. Cada um funciona uma única vez, caso você perca o celular. Eles <strong>não serão mostrados de novo</strong>.</p>
+      <ul>{% for c in codigos %}<li><code>{{ c }}</code></li>{% endfor %}</ul>
+      <p><a href="{{ next }}">Já guardei, ir para o painel</a></p>
+      {% else %}
+      {% if cadastrando %}
+      <p>Abra o Google Authenticator, Authy ou similar, leia o QR Code e digite o código de 6 dígitos.</p>
+      <p style="text-align:center"><img src="{{ qr }}" alt="QR Code para o aplicativo autenticador" style="background:#fff;max-width:100%" /></p>
+      <p style="word-break:break-all">Sem câmera? Digite a chave: <code>{{ chave }}</code></p>
+      {% else %}
+      <p>Digite o código do aplicativo autenticador ou um código de reserva.</p>
+      {% endif %}
+      {% if erro %}<p role="alert" style="color:#b00020">{{ erro }}</p>{% endif %}
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}" />
+        <div class="field-group">
+          <label for="codigo">Código</label>
+          <input type="text" id="codigo" name="codigo" maxlength="16" autocomplete="one-time-code" required autofocus />
+        </div>
+        <button type="submit" class="btn-login">Confirmar</button>
+      </form>
+      {% endif %}
+
+      <form method="post" action="{% url 'admin:logout' %}">
+        {% csrf_token %}
+        <button type="submit" style="margin-top:16px;background:none;border:0;text-decoration:underline;cursor:pointer">Sair</button>
+      </form>
+    </div>
+  </body>
+</html>

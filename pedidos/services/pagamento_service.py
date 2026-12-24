@@ -1,3 +1,8 @@
+from datetime import timedelta
+
+from django.conf import settings
+from django.utils import timezone
+
 from pedidos.models import Pagamento
 from .gateways.mercadopago_gateway import MercadoPagoGateway
 
@@ -29,7 +34,8 @@ def criar_pagamento_pix(pedido, valor=None):
 
     valor = Decimal(valor).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
-    response = gateway.criar_pix(pedido, valor=valor)
+    expira_em = timezone.now() + timedelta(minutes=settings.PIX_EXPIRACAO_MINUTOS)
+    response = gateway.criar_pix(pedido, valor=valor, expira_em=expira_em)
 
     payment_id = response.get("id")
     qr_code = response.get("point_of_interaction", {}).get("transaction_data", {}).get("qr_code")
@@ -43,7 +49,8 @@ def criar_pagamento_pix(pedido, valor=None):
         metodo="pix",
         transaction_id=payment_id,
         qr_code=qr_code,
-        qr_code_base64=qr_code_base64
+        qr_code_base64=qr_code_base64,
+        pix_expira_em=expira_em,
     )
     return pagamento
 

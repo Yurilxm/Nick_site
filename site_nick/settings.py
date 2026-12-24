@@ -32,6 +32,9 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'cloudinary',
+    'django_otp',
+    'django_otp.plugins.otp_totp',
+    'django_otp.plugins.otp_static',
     'django_ratelimit',  # Rate limiting para proteção contra brute force
     'app',
     'produtos',
@@ -47,6 +50,8 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'django_otp.middleware.OTPMiddleware',
+    'app.mfa.ExigirMFAMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'django.middleware.csp.ContentSecurityPolicyMiddleware',
@@ -199,6 +204,10 @@ AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
+if IS_TESTING:
+    # PBKDF2 é lento de propósito; nos testes isso só atrasa a suíte.
+    PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
+
 LANGUAGE_CODE = 'pt-BR'
 TIME_ZONE = 'UTC'
 USE_I18N = True
@@ -223,6 +232,16 @@ SESSION_COOKIE_SAMESITE = 'Lax'  # CSRF protection + permite links externos
 SESSION_COOKIE_SECURE = not DEBUG  # True em produção (HTTPS)
 SESSION_SAVE_EVERY_REQUEST = True  # Renova expiração a cada request autenticado
 
+# MFA da equipe: obrigatório em produção; em desenvolvimento, ligue com ADMIN_MFA=True.
+ADMIN_MFA = config('ADMIN_MFA', cast=bool, default=ENVIRONMENT == 'production')
+OTP_TOTP_ISSUER = 'Mimos da Nick'
+OTP_ADMIN_HIDE_SENSITIVE_DATA = True
+
+# O Mercado Pago recebe este prazo; a tela mostra 30 min, deixando folga para o relógio.
+PIX_EXPIRACAO_MINUTOS = 35
+# Autoriza POST /pedidos/tarefas/expirar-pix/ (GitHub Actions). Vazio = endpoint desligado.
+TAREFAS_TOKEN = config('TAREFAS_TOKEN', default='')
+
 # ENDEREÇO DA LOJA (usado na opção de retirada)
 LOJA_ENDERECO = {
     "rua":         config('LOJA_RUA',        default=''),
@@ -237,7 +256,7 @@ LOJA_ENDERECO = {
 
 MERCADO_PAGO_ACCESS_TOKEN = config('MERCADO_PAGO_ACCESS_TOKEN')
 MERCADO_PAGO_PUBLIC_KEY = config('MERCADO_PAGO_PUBLIC_KEY')
-SITE_URL = config('SITE_URL', default='http://localhost:8000')
+SITE_URL = config('SITE_URL', default='http://localhost:8000').rstrip('/')
 MERCADO_PAGO_WEBHOOK_SECRET = config('MERCADO_PAGO_WEBHOOK_SECRET', default='')
 
 MELHOR_ENVIO_TOKEN = config('MELHOR_ENVIO_TOKEN', default='')

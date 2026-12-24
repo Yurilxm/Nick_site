@@ -1,16 +1,22 @@
+import hashlib
+import json
+import secrets
+from datetime import timedelta
 from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required, permission_required
 from django.conf import settings
 from django.http import JsonResponse, HttpResponse
 from django.core.exceptions import ValidationError
-from django.db import transaction, connection
+from django.db import connection
+from django.db.models import Q
 from django.utils import timezone
 from carrinho.services import obter_carrinho
 from carrinho.services.melhor_envio_service import calcular_frete_melhor_envio
 from carrinho.views import registrar_frete, validar_e_limpar_frete
 from site_nick.client_ip import obter_ip
-from .models import Pedido
+from carrinho.models import Carrinho
+from .models import Pagamento, Pedido
 from pedidos.services.pedido_service import cancelar_pedido_sem_pagamento, criar_pedido, liberar_estoque_pedido
 from pedidos.services.pagamento_service import (
     criar_pagamento_pix,
@@ -19,10 +25,7 @@ from pedidos.services.pagamento_service import (
 )
 from pedidos.services.antifraude_service import validar_pedido_com_motivo
 from pedidos.services.parcelamento_service import obter_parcelas
-from pedidos.services.email_service import (
-    enviar_email_pedido_confirmado,
-    enviar_email_pedido_enviado,
-)
+from pedidos.services.pagamento_expiracao_service import expirar_pix_vencidos
 import logging
 from django.views.decorators.http import require_POST, require_GET
 from django.views.decorators.csrf import csrf_exempt
@@ -34,40 +37,55 @@ from django_ratelimit.decorators import ratelimit
 logger = logging.getLogger('pedidos.views')
 
 
-# Chave de sessão para prevenir cliques duplos no checkout
-CHECKOUT_LOCK_SESSION_KEY = "_checkout_lock"
+CHECKOUT_LOCK_DURACAO = timedelta(seconds=60)
+PIX_SESSION_KEY = "pix_pendente"
 
 
-def _checkout_lock_acquire(request) -> bool:
+def _checkout_lock_acquire(carrinho) -> bool:
     """
-    Tenta adquirir um lock de checkout para o usuário atual.
-    Retorna True se conseguiu o lock, False se já existe um lock válido.
-    O lock expira automaticamente após 30 segundos.
+    Impede dois pagamentos simultâneos do mesmo carrinho (duplo clique, duas abas).
+    Um UPDATE condicional no banco é atômico entre workers; a sessão não serve,
+    porque só é gravada no fim da resposta. Expira sozinho se o processo morrer.
     """
-    now = timezone.now().timestamp()
-    lock_data = request.session.get(CHECKOUT_LOCK_SESSION_KEY)
-
-    if lock_data:
-        # Verifica se o lock ainda é válido (não expirou)
-        lock_time = lock_data.get("timestamp", 0)
-        if now - lock_time < 30:  # 30 segundos de tolerância
-            return False
-        # Lock expirado, remove
-        request.session.pop(CHECKOUT_LOCK_SESSION_KEY, None)
-
-    # Adquire novo lock
-    request.session[CHECKOUT_LOCK_SESSION_KEY] = {
-        "timestamp": now,
-        "user_id": request.user.id if request.user.is_authenticated else None,
-    }
-    request.session.modified = True
-    return True
+    agora = timezone.now()
+    return Carrinho.objects.filter(pk=carrinho.pk).filter(
+        Q(checkout_em__isnull=True) | Q(checkout_em__lt=agora - CHECKOUT_LOCK_DURACAO)
+    ).update(checkout_em=agora) == 1
 
 
-def _checkout_lock_release(request):
-    """Libera o lock de checkout."""
-    request.session.pop(CHECKOUT_LOCK_SESSION_KEY, None)
-    request.session.modified = True
+def _checkout_lock_release(carrinho):
+    Carrinho.objects.filter(pk=carrinho.pk).update(checkout_em=None)
+
+
+def _impressao_compra(request, carrinho, frete):
+    """Resumo do que está sendo comprado, para reconhecer um reenvio do mesmo pedido."""
+    itens = [
+        [i.produto_id, i.quantidade, str(i.produto.preco), i.opcoes]
+        for i in carrinho.itens.select_related("produto").order_by("id")
+    ]
+    dados = [itens, frete.get("valor"), request.session.get("tipo_entrega"),
+             request.session.get("endereco"), request.session.get("whatsapp_retirada")]
+    return hashlib.sha256(json.dumps(dados, sort_keys=True).encode()).hexdigest()
+
+
+def _pix_reaproveitavel(request, impressao):
+    """PIX ainda válido desta mesma compra: recarregar a página não gera outro pedido."""
+    pendente = request.session.get(PIX_SESSION_KEY) or {}
+    if pendente.get("impressao") != impressao:
+        return None
+    return Pagamento.objects.select_related("pedido").filter(
+        pk=pendente.get("pagamento_id"), metodo="pix", status="pendente",
+        pedido__usuario=request.user, pedido__status="aguardando_pagamento",
+        pix_expira_em__gt=timezone.now() + timedelta(minutes=5),
+    ).first()
+
+
+def _render_pix(request, pagamento_obj):
+    return render(request, "pedidos/pagamentos/pix.html", {
+        "pedido": pagamento_obj.pedido,
+        "pagamento": pagamento_obj,
+        "etapa": 3,
+    })
 
 
 def formatar_cpf_para_exibicao(cpf):
@@ -118,7 +136,7 @@ def pagamento(request):
     carrinho = obter_carrinho(request)
 
     if not carrinho.itens.exists():
-        return redirect("ver_carrinho")
+        return redirect("carrinho:ver_carrinho")
 
     validar_e_limpar_frete(request, carrinho)
 
@@ -151,7 +169,7 @@ def pagamento(request):
 
     if request.method == "POST":
         # Proteção contra cliques duplos / submissões repetidas
-        if not _checkout_lock_acquire(request):
+        if not _checkout_lock_acquire(carrinho):
             logger.warning(f'Checkout bloqueado (duplo clique): user={request.user.id}, ip={obter_ip(request)}')
             return JsonResponse({
                 "status": "erro",
@@ -190,6 +208,15 @@ def pagamento(request):
             else:
                 cpf_limpo = None
 
+            if metodo not in ("pix", "boleto", "cartao"):
+                return JsonResponse({"status": "erro", "mensagem": "Forma de pagamento inválida."}, status=400)
+
+            impressao = _impressao_compra(request, carrinho, frete_sessao)
+            if metodo == "pix":
+                existente = _pix_reaproveitavel(request, impressao)
+                if existente:
+                    return _render_pix(request, existente)
+
             pedido = None
             try:
                 pedido = criar_pedido(
@@ -223,13 +250,10 @@ def pagamento(request):
                     pagamento_obj = criar_pagamento_pix(pedido, valor=pedido.total * Decimal("0.95"))
                     _salvar_dados_no_profile(request.user, endereco, telefone=whatsapp_retirada)
                     request.session.pop("resumo_checkout", None)
-                    request.session.pop("frete", None)
+                    # O frete fica na sessão: sem ele, recarregar viraria outra compra.
+                    request.session[PIX_SESSION_KEY] = {"pagamento_id": pagamento_obj.id, "impressao": impressao}
                     logger.info(f'Pedido PIX criado: pedido={pedido.id}, user={request.user.id}')
-                    return render(request, "pedidos/pagamentos/pix.html", {
-                        "pedido": pedido,
-                        "pagamento": pagamento_obj,
-                        "etapa": 3,
-                    })
+                    return _render_pix(request, pagamento_obj)
 
                 if metodo == "boleto":
                     pagamento_obj = criar_pagamento_boleto(pedido)
@@ -248,8 +272,7 @@ def pagamento(request):
                     if pagamento_obj.status == "aprovado":
                         if pedido.status != "pago":
                             pedido.status = "pago"
-                            pedido.save()
-                            enviar_email_pedido_confirmado(pedido)
+                            pedido.save()  # o save() já envia o e-mail de confirmação
 
                         _salvar_dados_no_profile(request.user, endereco, cpf_limpo, telefone=whatsapp_retirada)
                         carrinho.itens.all().delete()
@@ -274,7 +297,7 @@ def pagamento(request):
                 return JsonResponse({"status": "erro", "mensagem": "Erro interno. Tente novamente mais tarde."}, status=500)
         finally:
             # Sempre libera o lock ao final
-            _checkout_lock_release(request)
+            _checkout_lock_release(carrinho)
 
     # GET
     return render(request, "pedidos/pagamento.html", {
@@ -376,6 +399,20 @@ def health_check(request):
         "database": db_status,
         "timestamp": timezone.now().isoformat(),
     }, status=200 if db_status == "ok" else 503)
+
+
+# Sem CSRF: chamada servidor a servidor (GitHub Actions), autenticada por token.
+@csrf_exempt
+@require_POST
+@ratelimit(key='ip', rate='10/m', block=True)
+def tarefa_expirar_pix(request):
+    enviado = request.headers.get("Authorization", "").removeprefix("Bearer ")
+    if not settings.TAREFAS_TOKEN:
+        return HttpResponse(status=404)
+    if not secrets.compare_digest(enviado.encode(), settings.TAREFAS_TOKEN.encode()):
+        logging.getLogger("app.security").warning(f"Tarefa recusada: token inválido, ip={obter_ip(request)}")
+        return HttpResponse(status=403)
+    return JsonResponse(expirar_pix_vencidos(limite=10))
 
 
 # ================================================================

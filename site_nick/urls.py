@@ -4,6 +4,7 @@ from app import views
 from django.conf import settings
 from django_ratelimit.decorators import ratelimit
 from django.conf.urls.static import static
+from app.mfa import mfa_view
 from app.views import (
     login_view,
     home_view,
@@ -23,6 +24,7 @@ from produtos.views import sobre
 admin.site.login = ratelimit(key='ip', rate='10/m', method='POST', block=True)(admin.site.login)
 
 urlpatterns = [
+    path('admin/mfa/', mfa_view, name='admin_mfa'),
     path('admin/', admin.site.urls),
     path('', home_view, name='home'),
     path('', include('app.urls')),

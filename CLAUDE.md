@@ -49,6 +49,10 @@ O estado do checkout (endereço, frete, tipo de entrega) fica na sessão, não n
 - Em JS, dados de cliente entram por `textContent` ou `esc()`, nunca direto em `innerHTML`.
 - Campo novo não nulo: use `db_default` para que o código antigo continue funcionando durante deploy e rollback.
 
+- Status vindo do Mercado Pago só muda pedido/pagamento/estoque por `aplicar_status_mercadopago()`.
+- Ação em massa no admin precisa de `@admin.action(permissions=["change"])`.
+- Área nova de equipe deve ficar sob `/admin/` ou `/pedidos/admin/` para exigir MFA (`app/mfa.py`).
+
 ## Git
 
 Trabalhe em branch com nome em português (ex.: `seguranca/mfa-admin`). Não faça push nem merge na `main` sem confirmação: ela dispara deploy no Render.

@@ -257,21 +257,25 @@ class PedidoAdmin(admin.ModelAdmin):
                 messages.ERROR
             )
 
+    @admin.action(permissions=["change"])
     def marcar_em_producao(self, request, queryset):
         self._alterar_status_com_validacao(request, queryset, "em_producao", "Em produção")
 
     marcar_em_producao.short_description = "Marcar selecionados como 'Em produção'"
 
+    @admin.action(permissions=["change"])
     def marcar_enviado(self, request, queryset):
         self._alterar_status_com_validacao(request, queryset, "enviado", "Enviado")
 
     marcar_enviado.short_description = "Marcar selecionados como 'Enviado'"
 
+    @admin.action(permissions=["change"])
     def marcar_entregue(self, request, queryset):
         self._alterar_status_com_validacao(request, queryset, "entregue", "Entregue")
 
     marcar_entregue.short_description = "Marcar selecionados como 'Entregue'"
 
+    @admin.action(permissions=["change"])
     def avancar_status(self, request, queryset):
         """Avança o status para o próximo estado lógico."""
         for pedido in queryset:
@@ -298,6 +302,7 @@ class PedidoAdmin(admin.ModelAdmin):
 
     avancar_status.short_description = "Avançar status (pago→produção→enviado→entregue)"
 
+    @admin.action(permissions=["change"])
     def cancelar_pedidos(self, request, queryset):
         """Cancela pedidos selecionados (libera estoque se aplicável)."""
         from pedidos.services.pedido_service import liberar_estoque_pedido

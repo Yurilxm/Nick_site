@@ -57,10 +57,25 @@ class MercadoPagoGateway:
             raise RuntimeError("Mercado Pago SDK não configurado (MERCADO_PAGO_ACCESS_TOKEN ausente).")
         return sdk
 
+    def consultar_status(self, payment_id):
+        """Status atual no Mercado Pago, ou None se a consulta falhar."""
+        return self._status(self._get_sdk().payment().get(payment_id))
+
+    def cancelar(self, payment_id):
+        """Cancela um pagamento pendente. Retorna o novo status, ou None se falhar."""
+        return self._status(self._get_sdk().payment().update(payment_id, {"status": "cancelled"}))
+
+    @staticmethod
+    def _status(resultado):
+        if resultado.get("status") not in (200, 201):
+            logger.error(f"Mercado Pago respondeu HTTP {resultado.get('status')}")
+            return None
+        return resultado["response"].get("status")
+
     # =====================================
     # PIX
     # =====================================
-    def criar_pix(self, pedido, valor=None):
+    def criar_pix(self, pedido, valor=None, expira_em=None):
         if valor is None:
             valor = pedido.total
 
@@ -84,6 +99,8 @@ class MercadoPagoGateway:
             "notification_url": f"{settings.SITE_URL}/pedidos/webhook/mercadopago/",
             "payer": payer,
         }
+        if expira_em:
+            payment_data["date_of_expiration"] = expira_em.isoformat(timespec="milliseconds")
 
         try:
             payment = self._get_sdk().payment().create(payment_data)

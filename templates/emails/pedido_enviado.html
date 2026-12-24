@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% if pedido.is_retirada %}Pedido pronto para retirada{% else %}Pedido enviado{% endif %}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f9f0f5;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
+
+  <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f9f0f5;padding:40px 0;">
+    <tr>
+      <td align="center">
+        <table width="600" cellpadding="0" cellspacing="0" style="background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);max-width:600px;width:100%;">
+
+          <!-- HEADER -->
+          <tr>
+            <td style="background:linear-gradient(135deg,#ffb6c8,#d4aaff);padding:40px 40px 32px;text-align:center;">
+              <h1 style="margin:0;font-size:28px;color:#fff;font-weight:800;letter-spacing:-0.5px;">
+                🎀 Mimos da Nick
+              </h1>
+              <p style="margin:8px 0 0;color:rgba(255,255,255,0.9);font-size:15px;">
+                {% if pedido.is_retirada %}Seu pedido está pronto!{% else %}Seu pedido está a caminho!{% endif %}
+              </p>
+            </td>
+          </tr>
+
+          <!-- HERO -->
+          <tr>
+            <td style="padding:40px 40px 24px;text-align:center;">
+              <div style="width:72px;height:72px;background:linear-gradient(135deg,#ffb6c8,#d4aaff);border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:32px;margin-bottom:16px;">
+                {% if pedido.is_retirada %}🎁{% else %}🚚{% endif %}
+              </div>
+              <h2 style="margin:0 0 8px;font-size:22px;color:#2d1b3d;font-weight:800;">
+                Pedido #{{ pedido.id }} {% if pedido.is_retirada %}pronto para retirada{% else %}enviado{% endif %}!
+              </h2>
+              <p style="margin:0;color:#6b5b7b;font-size:15px;">
+                Olá, <strong>{{ pedido.usuario.first_name|default:"cliente" }}</strong>! {% if pedido.is_retirada %}Já pode buscar seu pedido na loja 🌸{% else %}Seu pedido saiu para entrega 🌸{% endif %}
+              </p>
+            </td>
+          </tr>
+
+          <!-- ITENS -->
+          <tr>
+            <td style="padding:0 40px 32px;">
+              <table width="100%" cellpadding="0" cellspacing="0" style="background:#fdf6fa;border-radius:12px;overflow:hidden;">
+                <tr>
+                  <td style="padding:16px 20px;background:#f5e6f0;">
+                    <p style="margin:0;font-size:13px;font-weight:700;color:#9b6b8a;text-transform:uppercase;letter-spacing:0.8px;">
+                      Itens do pedido
+                    </p>
+                  </td>
+                </tr>
+                {% for item in itens %}
+                <tr>
+                  <td style="padding:14px 20px;border-bottom:1px solid #f0e0eb;">
+                    <table width="100%" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td style="color:#2d1b3d;font-size:14px;font-weight:600;">
+                          {{ item.produto.nome }}
+                        </td>
+                        <td align="right" style="color:#6b5b7b;font-size:14px;white-space:nowrap;">
+                          {{ item.quantidade }}x &nbsp;
+                          <strong style="color:#2d1b3d;">R$ {{ item.subtotal }}</strong>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                {% endfor %}
+              </table>
+            </td>
+          </tr>
+
+          <!-- MENSAGEM -->
+          <tr>
+            <td style="padding:0 40px 40px;text-align:center;">
+              <p style="margin:0 0 24px;color:#6b5b7b;font-size:14px;line-height:1.7;">
+                {% if pedido.is_retirada %}Combine o horário pelo WhatsApp da loja antes de vir. 💕{% else %}O prazo depende da transportadora. Qualquer dúvida, fale com a gente. 💕{% endif %}
+              </p>
+              <a href="{{ url_pedidos }}"
+                 style="display:inline-block;background:linear-gradient(135deg,#ffb6c8,#d4aaff);color:#fff;text-decoration:none;font-size:14px;font-weight:700;padding:14px 32px;border-radius:50px;">
+                Ver meus pedidos
+              </a>
+            </td>
+          </tr>
+
+          <!-- FOOTER -->
+          <tr>
+            <td style="background:#fdf6fa;padding:24px 40px;text-align:center;border-top:1px solid #f0e0eb;">
+              <p style="margin:0;color:#b09ab8;font-size:12px;">
+                Mimos da Nick — Feito com 💕 para você<br>
+                Dúvidas? Fale com a gente pelo Instagram ou WhatsApp.
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+
+</body>
+</html>
