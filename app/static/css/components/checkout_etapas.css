@@ -75,12 +75,12 @@
 .etapa.concluida .etapa-circulo {
     background: linear-gradient(135deg, var(--baby-pink), var(--baby-lilac));
     border-color: transparent;
-    color: white;
+    color: #4a3f5c;
     box-shadow: 0 3px 10px rgba(255, 133, 161, 0.3);
 }
 
 .etapa.concluida .etapa-label {
-    color: var(--lilac-mid);
+    color: #8a5ba8;
 }
 
 /* Hover nas concluídas (clicáveis) */
@@ -92,7 +92,7 @@
 }
 
 .etapa.concluida:hover .etapa-label {
-    color: var(--pink-mid);
+    color: #c2447a;
 }
 
 /* ====================================
@@ -101,7 +101,7 @@
 .etapa.ativa .etapa-circulo {
     background: linear-gradient(135deg, var(--baby-pink), var(--baby-lilac));
     border-color: transparent;
-    color: white;
+    color: #4a3f5c;
     box-shadow:
         0 0 0 5px rgba(255,175,204,0.18),
         0 4px 16px rgba(255,133,161,0.35);
@@ -109,7 +109,7 @@
 }
 
 .etapa.ativa .etapa-label {
-    color: var(--pink-mid);
+    color: #c2447a;
     font-weight: 800;
 }
 
@@ -145,7 +145,7 @@
 }
 
 .etapa-link:hover .etapa-label {
-    color: var(--pink-mid);
+    color: #c2447a;
 }
 
 /* ====================================

@@ -2,7 +2,7 @@
     flex: 1;
     min-width: 280px;
     position: sticky;
-    top: 24px;
+    top: calc(var(--altura-topbar, 0px) + 24px);
 }
 
 /* Card */
@@ -70,7 +70,7 @@
 
 .btn-alterar-frete:hover {
     border-color: var(--baby-lilac);
-    color: var(--lilac-mid);
+    color: #8a5ba8;
     background: rgba(205, 180, 219, 0.07);
 }
 
@@ -95,7 +95,7 @@
 .checkout-linha.total span:last-child {
     font-size: 20px;
     font-weight: 800;
-    background: linear-gradient(135deg, var(--pink-mid), var(--lilac-mid));
+    background: linear-gradient(135deg, #c2447a, #8a5ba8);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -114,7 +114,7 @@
     font-weight: 800;
     cursor: pointer;
     background: linear-gradient(135deg, var(--baby-pink), var(--baby-lilac));
-    color: white;
+    color: #4a3f5c;
     box-shadow: 0 4px 16px rgba(255, 133, 161, 0.3);
     transition: transform 0.2s, box-shadow 0.2s, filter 0.2s;
     position: relative;
@@ -151,7 +151,7 @@
     transition: color 0.2s;
 }
 
-.btn-voltar-carrinho:hover { color: var(--lilac-mid); }
+.btn-voltar-carrinho:hover { color: #8a5ba8; }
 
 /* Segurança */
 .checkout-seguranca {
@@ -220,7 +220,7 @@
     background: linear-gradient(135deg, var(--baby-blue), var(--baby-lilac));
     border: none;
     border-radius: 10px;
-    color: white;
+    color: #4a3f5c;
     font-family: 'Nunito', sans-serif;
     font-size: 11px;
     font-weight: 800;
@@ -305,7 +305,7 @@
 #frete-resultado-checkout .frete-opcao-preco {
     font-size: 13px;
     font-weight: 800;
-    color: var(--pink-mid);
+    color: #c2447a;
     white-space: nowrap;
     flex-shrink: 0;
 }

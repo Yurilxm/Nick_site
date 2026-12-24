@@ -13,7 +13,7 @@
 .produtos-section .categoria-header h1 {
     font-size: 28px;
     color: #421e01af;
-    font-family: 'Calibri';
+    font-family: 'Calibri', 'Nunito', sans-serif;
     font-weight: 600;
     margin-bottom: 6px;
 }
@@ -72,7 +72,7 @@
   text-decoration: none;
 
   background: rgba(255, 175, 204, 0.15);
-  color: #c9729e;
+  color: #b0457a;
   font-weight: 700;
   font-size: 14px;
 
@@ -82,14 +82,14 @@
 /* Hover */
 .page-link:hover {
   background: #ffafcc;
-  color: white;
+  color: #4a3f5c;
   transform: translateY(-1px);
 }
 
 /* Página ativa */
 .page-link.active {
   background: linear-gradient(135deg, #ffafcc, #cdb4db);
-  color: white;
+  color: #4a3f5c;
   box-shadow: 0 4px 12px rgba(0,0,0,0.12);
 }
 

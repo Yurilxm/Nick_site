@@ -150,7 +150,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const zoomContainer = document.querySelector(".zoom-container");
 
-        if (zoomContainer) {
+        // Só com mouse: no toque, a foto ficava ampliada e cortada
+        if (zoomContainer && window.matchMedia("(hover: hover)").matches) {
             zoomContainer.addEventListener("mousemove", (e) => {
                 const rect = zoomContainer.getBoundingClientRect();
                 const x = (e.clientX - rect.left) / rect.width * 100;

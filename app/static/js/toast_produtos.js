@@ -18,6 +18,7 @@ document.addEventListener("DOMContentLoaded", () => {
       precoUnitario = parseFloat(
         precoElemento.innerText
           .replace("R$", "")
+          .replace(/\./g, "")
           .replace(",", ".")
           .trim()
       );
@@ -30,8 +31,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const total = precoUnitario * quantidade;
 
     // Formatação BR
-    const precoFormatado = precoUnitario.toFixed(2).replace(".", ",");
-    const totalFormatado = total.toFixed(2).replace(".", ",");
+    const precoFormatado = formatarMoeda(precoUnitario);
+    const totalFormatado = formatarMoeda(total);
 
     // Texto final
     let precoTexto = `R$ ${precoFormatado}`;

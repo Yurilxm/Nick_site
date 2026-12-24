@@ -8,7 +8,7 @@
     --lilac-mid:   #b695c0;
     --text-dark:   #4a3f5c;
     --text-mid:    #7a6a8a;
-    --text-light:  #c4b5d0;
+    --text-light:  #7f6f92;
     --bg-card:     #fff9fc;
     --border:      rgba(205, 180, 219, 0.35);
     --shadow-soft: 0 6px 20px rgba(182, 149, 192, 0.13);
@@ -58,6 +58,7 @@
 
 .carrinho-lista {
     flex: 4;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 0;
@@ -161,7 +162,7 @@
     border: 1px solid rgba(205,180,219,0.4);
     font-size: 11px;
     font-weight: 700;
-    color: var(--lilac-mid);
+    color: #8a5ba8;
 }
 
 .item-opcoes ul li small strong {
@@ -187,7 +188,7 @@
     border: none;
     border-radius: 8px;
     background: linear-gradient(135deg, var(--baby-pink), var(--baby-lilac));
-    color: white;
+    color: #4a3f5c;
     font-size: 16px;
     font-weight: 800;
     cursor: pointer;
@@ -223,7 +224,7 @@
 }
 
 .subtotal-box span {
-    color: var(--pink-mid);
+    color: #c2447a;
     font-weight: 800;
 }
 
@@ -254,7 +255,7 @@
 
 .btn-remover:hover {
     background: rgba(255, 133, 161, 0.12);
-    color: var(--pink-mid);
+    color: #c2447a;
     transform: scale(1.15);
 }
 
@@ -274,14 +275,14 @@
    ============================================= */
 .carrinho-resumo {
     flex: 1;
-    min-width: 400px;
+    min-width: 340px;
     background: var(--bg-card);
     border-radius: var(--radius);
     border: 1.5px solid var(--border);
     box-shadow: var(--shadow-soft);
     padding: 24px;
     position: sticky;
-    top: 20px;
+    top: calc(var(--altura-topbar, 0px) + 20px);
     font-family: 'Nunito', sans-serif;
 }
 
@@ -324,7 +325,7 @@
 }
 
 .total-final span {
-    background: linear-gradient(135deg, var(--pink-mid), var(--lilac-mid));
+    background: linear-gradient(135deg, #c2447a, #8a5ba8);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -340,7 +341,7 @@
     padding: 13px;
     margin-top: 18px;
     background: linear-gradient(135deg, var(--baby-pink), var(--baby-lilac));
-    color: white;
+    color: #4a3f5c;
     text-align: center;
     text-decoration: none;
     border-radius: 12px;
@@ -371,7 +372,7 @@
     transform: translateY(-2px);
     box-shadow: 0 8px 24px rgba(255, 133, 161, 0.4);
     filter: brightness(1.05);
-    color: white;
+    color: #4a3f5c;
 }
 
 /* =============================================
@@ -434,7 +435,7 @@
     background: linear-gradient(135deg, var(--baby-blue), var(--baby-lilac));
     border: none;
     border-radius: 10px;
-    color: white;
+    color: #4a3f5c;
     font-family: 'Nunito', sans-serif;
     font-size: 11px;
     font-weight: 800;
@@ -537,7 +538,7 @@
 .frete-opcao-preco {
     font-size: 14px;
     font-weight: 800;
-    color: var(--pink-mid);
+    color: #c2447a;
     white-space: nowrap;
     flex-shrink: 0;
 }
@@ -556,7 +557,7 @@
 /* =============================================
    RESPONSIVO
    ============================================= */
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
     .carrinho-layout {
         flex-direction: column;
         align-items: stretch;

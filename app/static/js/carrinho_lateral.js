@@ -172,7 +172,7 @@ function atualizarPaginaCarrinho(data) {
   const totalGeralEl = document.getElementById("total-geral");
   const freteValorEl = document.getElementById("frete-valor");
   if (totalGeralEl) {
-    const frete = parseFloat(freteValorEl?.innerText?.replace(",", ".")) || 0;
+    const frete = parseFloat(freteValorEl?.innerText?.replace(/\./g, "").replace(",", ".")) || 0;
     totalGeralEl.innerText = formatarMoeda(data.total + frete);
   }
 }

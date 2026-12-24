@@ -315,6 +315,8 @@ python manage.py test pedidos.tests.LiveOrdersTests
 
 # Os testes de navegador são pulados sem o Playwright:
 # pip install playwright && playwright install chromium
+# Para revisar o visual, salve capturas de todas as telas em uma pasta existente:
+# CAPTURAS=capturas python manage.py test app.tests_responsivo
 
 # Verboso
 python manage.py test -v 2
@@ -325,6 +327,7 @@ python manage.py test -v 2
 |---------|------|
 | `app/tests.py` | Login, cadastro, formulários e modelos |
 | `app/tests_mfa.py` | Cadastro do MFA, códigos de reserva, bloqueio sem segundo fator, `resetar_mfa` |
+| `app/tests_responsivo.py` | Navegador real em 5 larguras (320 a 1440 px): nada estoura a tela, banner inteiro, foto quebrada, totais, gavetas e modal |
 | `app/tests_telas.py` | Mensagens do login do admin, link de senha expirado, páginas de erro |
 | `pedidos/tests.py` | Webhook, estoque, PDF, health check, pedidos ao vivo |
 | `pedidos/tests_fluxos.py` | PIX, cartão, boleto, expiração, e-mail de envio, permissões, rate limit |

@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load static %}
+{% load static moeda %}
 
 {% block css %}
 <link rel="stylesheet" href="{% static 'pedidos/css/pix.css' %}">
@@ -61,7 +61,7 @@
             </div>
             <div class="pix-resumo-linha">
                 <span>Total</span>
-                <strong class="pix-total">R$ {{ pedido.total }}</strong>
+                <strong class="pix-total">R$ {{ pedido.total|moeda }}</strong>
             </div>
         </div>
 

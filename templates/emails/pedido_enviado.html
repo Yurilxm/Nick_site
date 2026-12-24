@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+{% load moeda %}<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
@@ -60,7 +60,7 @@
                         </td>
                         <td align="right" style="color:#6b5b7b;font-size:14px;white-space:nowrap;">
                           {{ item.quantidade }}x &nbsp;
-                          <strong style="color:#2d1b3d;">R$ {{ item.subtotal }}</strong>
+                          <strong style="color:#2d1b3d;">R$ {{ item.subtotal|moeda }}</strong>
                         </td>
                       </tr>
                     </table>

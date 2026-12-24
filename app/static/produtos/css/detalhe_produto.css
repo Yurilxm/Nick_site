@@ -8,7 +8,7 @@
     --lilac-mid:   #b695c0;
     --text-dark:   #4a3f5c;
     --text-mid:    #7a6a8a;
-    --text-light:  #c4b5d0;
+    --text-light:  #7f6f92;
     --bg-card:     #fff9fc;
     --border:      rgba(205, 180, 219, 0.35);
     --shadow-soft: 0 6px 24px rgba(182, 149, 192, 0.14);
@@ -20,7 +20,7 @@
 ==================================== */
 .produto-wrapper {
     display: grid;
-    grid-template-columns: 1fr 440px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
     gap: 48px;
     max-width: 1280px;
     margin: 48px auto;
@@ -173,7 +173,7 @@
 ==================================== */
 .produto-col-direita {
     position: sticky;
-    top: 24px;
+    top: calc(var(--altura-topbar, 0px) + 24px);
     align-self: start;
 }
 
@@ -205,7 +205,7 @@
 .preco-valor {
     font-size: 26px;
     font-weight: 800;
-    background: linear-gradient(135deg, var(--pink-mid), var(--lilac-mid));
+    background: linear-gradient(135deg, #c2447a, #8a5ba8);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -283,7 +283,7 @@
 }
 
 .obrigatorio {
-    color: var(--pink-mid);
+    color: #c2447a;
     margin-left: 3px;
 }
 
@@ -434,7 +434,7 @@
     height: 40px;
     border: 1.5px solid var(--border);
     background: var(--bg-card);
-    color: var(--lilac-mid);
+    color: #8a5ba8;
     font-size: 20px;
     font-weight: 800;
     border-radius: 10px;
@@ -449,7 +449,7 @@
 
 .quantidade-btn:hover {
     background: linear-gradient(135deg, var(--baby-pink), var(--baby-lilac));
-    color: white;
+    color: #4a3f5c;
     border-color: transparent;
     transform: scale(1.08);
 }
@@ -489,7 +489,7 @@
     font-weight: 800;
     cursor: pointer;
     background: white;
-    color: var(--pink-mid);
+    color: #c2447a;
     transition: all 0.2s;
     position: relative;
     overflow: hidden;
@@ -525,7 +525,7 @@
     font-weight: 800;
     cursor: pointer;
     background: linear-gradient(135deg, var(--baby-pink), var(--baby-lilac));
-    color: white;
+    color: #4a3f5c;
     box-shadow: 0 4px 16px rgba(255, 133, 161, 0.3);
     transition: all 0.2s;
     position: relative;
@@ -548,7 +548,7 @@
     transform: translateY(-2px);
     box-shadow: 0 8px 24px rgba(255, 133, 161, 0.4);
     filter: brightness(1.04);
-    color: white;
+    color: #4a3f5c;
 }
 
 /* ====================================
@@ -573,6 +573,9 @@
 }
 
 .modal-fechar {
+    padding: 4px 12px;
+    border: 0;
+    background: none;
     position: absolute;
     top: 24px; right: 36px;
     color: rgba(255,255,255,0.8);
@@ -608,9 +611,15 @@
 ==================================== */
 @media (max-width: 1024px) {
     .produto-wrapper {
-        grid-template-columns: 1fr;
-        gap: 32px;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
     }
+
+    /* Foto, depois compra, depois descrição */
+    .produto-col-esquerda { display: contents; }
+    .galeria-produto   { order: 1; }
+    .produto-col-direita { order: 2; }
+    .descricao-produto { order: 3; }
 
     .produto-col-direita {
         position: static;
@@ -626,6 +635,24 @@
         padding: 0 16px;
         margin: 24px auto;
     }
+
+    .produto-info-card,
+    .descricao-produto { padding: 20px; }
+
+    /* Muitas fotos: uma linha que desliza, em vez de empurrar a página */
+    .miniaturas {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding: 4px 0 8px;
+    }
+
+    .miniatura { flex-shrink: 0; }
+
+    .modal-imagem { max-width: 94%; }
+    .modal-fechar { top: 12px; right: 8px; }
+    .modal-seta { padding: 8px 12px; font-size: 28px; background: rgba(74, 63, 92, 0.6); }
+    .modal-seta.esquerda { left: 8px; }
+    .modal-seta.direita  { right: 8px; }
 
     .produto-titulo { font-size: 20px; }
     .preco-valor    { font-size: 22px; }

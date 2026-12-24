@@ -11,7 +11,7 @@
     font-size: 28px;
     font-weight: 800;
     margin-bottom: 32px;
-    background: linear-gradient(135deg, #FF8CAA, #C5A3D9, #8BB8E8);
+    background: linear-gradient(135deg, #c2447a, #8a5ba8, #4a7fb8);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -72,7 +72,7 @@
     font-size: 16px;
     font-weight: 800;
     margin: 0;
-    background: linear-gradient(135deg, #FF8CAA, #C5A3D9);
+    background: linear-gradient(135deg, #c2447a, #8a5ba8);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -121,7 +121,7 @@
 }
 
 .perfil-form-group input::placeholder {
-    color: #bbb;
+    color: #857a8c;
     font-weight: 500;
 }
 
@@ -140,7 +140,7 @@
 /* Dica de CEP */
 .perfil-cep-hint {
     font-size: 11px;
-    color: #999;
+    color: #76697f;
     margin-top: 8px;
     display: flex;
     align-items: center;
@@ -171,7 +171,7 @@
     cursor: pointer;
     background: linear-gradient(135deg, #FF8CAA, #E8A5C4, #C5A3D9);
     background-size: 200% auto;
-    color: white;
+    color: #4a3f5c;
     box-shadow: 0 8px 24px rgba(255, 133, 161, 0.35);
     transition: all 0.3s ease;
 }
@@ -188,7 +188,7 @@
 
 .perfil-btn-salvar i {
     font-size: 18px;
-    color: white;
+    color: inherit;
 }
 
 /* Responsivo */
@@ -209,7 +209,12 @@
         gap: 0;
     }
 
-    .perfil-form-group {
+    .perfil-form-group,
+    .perfil-inline-grid .perfil-form-group {
         margin: 16px 20px;
+    }
+
+    .perfil-inline-grid {
+        margin: 0;
     }
 }

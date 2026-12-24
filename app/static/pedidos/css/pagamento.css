@@ -8,7 +8,7 @@
     --lilac-mid:   #b695c0;
     --text-dark:   #4a3f5c;
     --text-mid:    #7a6a8a;
-    --text-light:  #c4b5d0;
+    --text-light:  #7f6f92;
     --bg-card:     #fff9fc;
     --border:      rgba(205, 180, 219, 0.35);
     --shadow-soft: 0 6px 24px rgba(182, 149, 192, 0.14);
@@ -50,8 +50,8 @@
     align-items: flex-start;
 }
 
-.pagamento-metodos { flex: 3; }
-.pagamento-resumo  { flex: 1; min-width: 280px; position: sticky; top: 24px; }
+.pagamento-metodos { flex: 3; min-width: 0; }
+.pagamento-resumo  { flex: 1; min-width: 280px; position: sticky; top: calc(var(--altura-topbar, 0px) + 24px); }
 
 /* ====================================
    ABAS DE MÉTODO
@@ -284,7 +284,7 @@
 }
 
 .btn-pix {
-    background: linear-gradient(135deg, #32bcad, #1fa899);
+    background: linear-gradient(135deg, #17857a, #0f6b62);
     color: white;
     box-shadow: 0 4px 16px rgba(50,188,173,0.3);
 }
@@ -293,7 +293,7 @@
 
 .btn-cartao {
     background: linear-gradient(135deg, var(--baby-pink), var(--baby-lilac));
-    color: white;
+    color: #4a3f5c;
     box-shadow: 0 4px 16px rgba(255,133,161,0.3);
     margin-top: 10px;
 }
@@ -301,7 +301,7 @@
 .btn-cartao:hover { box-shadow: 0 8px 24px rgba(255,133,161,0.4); }
 
 .btn-boleto {
-    background: linear-gradient(135deg, #f4a261, #e76f51);
+    background: linear-gradient(135deg, #b8542f, #9c4022);
     color: white;
     box-shadow: 0 4px 16px rgba(231,111,81,0.3);
 }
@@ -320,7 +320,7 @@
     transition: color 0.2s;
 }
 
-.btn-voltar-pagamento:hover { color: var(--lilac-mid); }
+.btn-voltar-pagamento:hover { color: #8a5ba8; }
 
 
 /* PIX valores bonitos */
@@ -371,13 +371,20 @@
 
 
 @media (max-width: 768px) {
-    .pagamento-layout { flex-direction: column; }
+    .pagamento-layout { flex-direction: column; align-items: stretch; }
     .pagamento-resumo { position: static; width: 100%; min-width: unset; }
     .pagamento-wrapper { padding: 24px 16px 40px; }
 }
 
 @media (max-width: 480px) {
     .campo-linha { flex-direction: column; gap: 16px; }
-    .metodo-aba span:not(.aba-icone) { display: none; }
-    .metodo-aba { padding: 13px; }
+    .metodo-abas { gap: 8px; }
+    .metodo-aba {
+        flex-direction: column;
+        gap: 4px;
+        padding: 10px 6px;
+        font-size: 12px;
+        line-height: 1.25;
+        white-space: normal;
+    }
 }

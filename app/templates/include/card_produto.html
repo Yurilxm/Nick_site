@@ -1,4 +1,4 @@
-{% load static %}
+{% load static moeda %}
 
 <div class="produto-card {% if produto.tem_hover %}tem-hover{% endif %}">
 
@@ -9,14 +9,14 @@
     {% endif %}
 
     {% if produto.imagem %}
-      <img class="img-principal" src="{{ produto.imagem.url }}" alt="{{ produto.nome }}">
+      <img class="img-principal" src="{{ produto.imagem.url }}" alt="{{ produto.nome }}" loading="lazy">
     {% else %}
-      <img class="img-principal" src="{% static 'img/placeholder.png' %}" alt="Produto sem imagem">
+      <img class="img-principal" src="{% static 'imagens/sem-foto.svg' %}" alt="Foto em breve">
     {% endif %}
 
     {% with produto.imagens_hover|first as img_hover %}
       {% if img_hover %}
-        <img class="img-hover" src="{{ img_hover.imagem.url }}" alt="{{ produto.nome }} hover">
+        <img class="img-hover" src="{{ img_hover.imagem.url }}" alt="" loading="lazy">
       {% endif %}
     {% endwith %}
 
@@ -40,15 +40,15 @@
       </div>
 
       <div class="card-precos">
-        <p class="card-preco">R$ {{ produto.preco }}</p>
+        <p class="card-preco">R$ {{ produto.preco|moeda }}</p>
 
         <span class="card-pix-preco">
           <span class="pix-badge">PIX</span>
-          R$ {{ produto.preco_pix }} <em>5% off</em>
+          R$ {{ produto.preco_pix|moeda }} <em>5% off</em>
         </span>
 
         <span class="card-parcelas">
-          ou 2x R$ {{ produto.preco_parcela_2x }} sem juros
+          ou 2x R$ {{ produto.preco_parcela_2x|moeda }} sem juros
         </span>
       </div>
 

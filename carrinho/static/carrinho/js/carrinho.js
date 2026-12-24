@@ -7,8 +7,8 @@ document.addEventListener("DOMContentLoaded", function () {
   const cepInput         = document.getElementById("cep-input");
   const btnCalcularFrete = document.getElementById("btn-calcular-frete");
 
-  let subtotalProdutos = parseFloat(subtotalGeralEl?.innerText.replace(",", ".")) || 0;
-  let valorFrete       = parseFloat(freteValorEl?.innerText.replace(",", "."))    || 0;
+  let subtotalProdutos = parseFloat(subtotalGeralEl?.innerText.replace(/\./g, "").replace(",", ".")) || 0;
+  let valorFrete       = parseFloat(freteValorEl?.innerText.replace(/\./g, "").replace(",", "."))    || 0;
 
   /* =========================
      FORMATAR MOEDA

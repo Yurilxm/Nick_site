@@ -6,7 +6,7 @@
 
 /* ── Título ── */
 .pedido-detail-page h1 {
-  font-family: 'Calibri';
+  font-family: 'Calibri', 'Nunito', sans-serif;
   font-size: 2.4rem;
   color: var(--text-dark);
   margin-bottom: 28px;
@@ -73,6 +73,7 @@
 /* ── Itens ── */
 .pedido-item-detail {
   display: flex;
+  gap: 12px;
   justify-content: space-between;
   align-items: center;
   padding: 10px 0;
@@ -118,7 +119,7 @@
   margin-top: 8px;
   margin-bottom: 0;
   font-size: 1.05rem;
-  color: var(--pink-mid);
+  color: #c2447a;
 }
 
 /* ── Timeline de rastreamento ── */

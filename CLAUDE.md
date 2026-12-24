@@ -41,6 +41,9 @@ Remove-Item Env:ENVIRONMENT, Env:DEBUG, Env:DB_HOST
 
 `templates/admin/login.html`, `admin/mfa.html` e as páginas de erro (`aviso.html`) não herdam de `base.html`; usam `admin/css/custom_login.css`.
 
+Imagem que falha vira `sem-foto.svg` por `app/static/js/imagens.js`. Preço em template usa `|moeda`; ao ler preço da tela em JS, remova o ponto de milhar antes do `parseFloat`.
+Mudou CSS ou template da loja: rode `app.tests_responsivo` (precisa do Playwright).
+
 O estado do checkout (endereço, frete, tipo de entrega) fica na sessão, não no banco.
 
 ## Regras de segurança

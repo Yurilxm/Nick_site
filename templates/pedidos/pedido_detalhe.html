@@ -50,9 +50,9 @@
 
   <!-- Totais -->
   <div class="pedido-total-box">
-    <p>Subtotal produtos: R$ {{ pedido.total_produtos|moeda }}</p>
-    <p>Frete: R$ {{ pedido.valor_frete|moeda }}</p>
-    <h3>Total: R$ {{ pedido.total_geral|moeda }}</h3>
+    <p><span>Subtotal produtos</span> <span>R$ {{ pedido.total_produtos|moeda }}</span></p>
+    <p><span>Frete</span> <span>R$ {{ pedido.valor_frete|moeda }}</span></p>
+    <h3><span>Total</span> <span>R$ {{ pedido.total_geral|moeda }}</span></h3>
   </div>
 
   <!-- Rastreamento (base futura) -->
@@ -64,7 +64,7 @@
         Pedido criado
       </li>
 
-      <li {% if pedido.status in "aguardando_pagamento pago em_producao enviado entregue" %}class="done"{% endif %}>
+      <li {% if pedido.status in "pago em_producao enviado entregue" %}class="done"{% endif %}>
         Pagamento confirmado
       </li>
 

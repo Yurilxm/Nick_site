@@ -19,7 +19,7 @@
         {% for item in itens %}
         <li data-item-id="{{ item.id }}">
           {% if item.produto.imagem %}
-          <img src="{{ item.produto.imagem.url }}" class="carrinho-imagem">
+          <img src="{{ item.produto.imagem.url }}" class="carrinho-imagem" alt="{{ item.produto.nome }}">
           {% endif %}
 
           <div class="item-info">
@@ -56,7 +56,7 @@
                 method="post"
                 class="form-remover">
             {% csrf_token %}
-            <button type="submit" class="btn-remover">×</button>
+            <button type="submit" class="btn-remover" aria-label="Remover item">×</button>
           </form>
         </li>
         {% endfor %}

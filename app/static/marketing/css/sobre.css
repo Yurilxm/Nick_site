@@ -13,7 +13,7 @@ body {
 }
 
 .secao-titulo {
-  font-family: 'Calibri';
+  font-family: 'Calibri', 'Nunito', sans-serif;
   font-size: 2rem;
   color: var(--text-dark);
   margin-bottom: 10px;
@@ -92,7 +92,7 @@ body {
 }
 
 .hero-titulo {
-  font-family: 'Calibri';
+  font-family: 'Calibri', 'Nunito', sans-serif;
   font-size: 2.8rem;
   color: var(--text-dark);
   line-height: 1.3;
@@ -136,7 +136,7 @@ body {
   gap: 28px;
   margin-top: 32px;
   flex-wrap: wrap;
-  font-family: 'Calibri';
+  font-family: 'Calibri', 'Nunito', sans-serif;
   justify-content: center;
   text-align: center;
 }
@@ -150,9 +150,9 @@ body {
 }
 
 .numero-valor {
-  font-family: 'Calibri';
+  font-family: 'Calibri', 'Nunito', sans-serif;
   font-size: 1.6rem;
-  color: var(--pink-mid);
+  color: #c2447a;
   line-height: 1;
   display: flex;
   align-items: center;
@@ -354,7 +354,7 @@ body {
   text-align: center;
   background: #fffafc;
   flex-shrink: 0;
-  font-family: 'Calibri';
+  font-family: 'Calibri', 'Nunito', sans-serif;
 }
 
 /* Responsividade */
@@ -771,6 +771,7 @@ body {
 }
 
 .contato-info {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -785,6 +786,7 @@ body {
 }
 
 .contato-valor {
+  overflow-wrap: anywhere;
   font-size: 0.92rem;
   font-weight: 700;
   color: var(--text-dark);
@@ -847,7 +849,13 @@ body {
 
   .contato-card {
     width: 100%;
-    max-width: 320px;
+    max-width: 360px;
+    min-width: 0;
+    padding: 18px 20px;
+  }
+
+  .historia-texto p {
+    text-align: left;
   }
 
   .carrossel-btn {

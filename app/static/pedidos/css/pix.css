@@ -8,7 +8,7 @@
     --lilac-mid:   #b695c0;
     --text-dark:   #4a3f5c;
     --text-mid:    #7a6a8a;
-    --text-light:  #c4b5d0;
+    --text-light:  #7f6f92;
     --bg-card:     #fff9fc;
     --border:      rgba(205, 180, 219, 0.35);
     --shadow-soft: 0 6px 24px rgba(182, 149, 192, 0.14);
@@ -160,7 +160,7 @@
     border-radius: 12px;
     border: none;
     background: linear-gradient(135deg, var(--baby-pink), var(--baby-lilac));
-    color: white;
+    color: #4a3f5c;
     font-family: 'Nunito', sans-serif;
     font-size: 13px;
     font-weight: 800;
@@ -208,7 +208,7 @@
 
 .pix-total {
     font-size: 18px !important;
-    background: linear-gradient(135deg, var(--pink-mid), var(--lilac-mid));
+    background: linear-gradient(135deg, #c2447a, #8a5ba8);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;

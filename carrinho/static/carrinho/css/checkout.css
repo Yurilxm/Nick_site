@@ -8,7 +8,7 @@
     --lilac-mid:   #b695c0;
     --text-dark:   #4a3f5c;
     --text-mid:    #7a6a8a;
-    --text-light:  #c4b5d0;
+    --text-light:  #7f6f92;
     --bg-card:     #fff9fc;
     --border:      rgba(205, 180, 219, 0.35);
     --shadow-soft: 0 6px 24px rgba(182, 149, 192, 0.14);
@@ -53,8 +53,8 @@
     align-items: flex-start;
 }
 
-.checkout-itens  { flex: 3; }
-.checkout-resumo { flex: 1; min-width: 280px; position: sticky; top: 24px; }
+.checkout-itens  { flex: 3; min-width: 0; }
+.checkout-resumo { flex: 1; min-width: 280px; position: sticky; top: calc(var(--altura-topbar, 0px) + 24px); }
 
 /* ====================================
    CARD
@@ -84,7 +84,7 @@
 
 .checkout-card-titulo i {
     font-size: 18px;
-    color: var(--lilac-mid);
+    color: #8a5ba8;
 }
 
 /* ====================================
@@ -148,7 +148,7 @@
     border: 1px solid rgba(205,180,219,0.4);
     font-size: 11px;
     font-weight: 600;
-    color: var(--lilac-mid);
+    color: #8a5ba8;
 }
 
 .checkout-opcao-tag strong {
@@ -167,7 +167,7 @@
 .checkout-item-preco {
     font-size: 15px;
     font-weight: 800;
-    background: linear-gradient(135deg, var(--pink-mid), var(--lilac-mid));
+    background: linear-gradient(135deg, #c2447a, #8a5ba8);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -220,7 +220,7 @@
 .checkout-linha.total span:last-child {
     font-size: 20px;
     font-weight: 800;
-    background: linear-gradient(135deg, var(--pink-mid), var(--lilac-mid));
+    background: linear-gradient(135deg, #c2447a, #8a5ba8);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -243,7 +243,7 @@
     font-weight: 800;
     cursor: pointer;
     background: linear-gradient(135deg, var(--baby-pink), var(--baby-lilac));
-    color: white;
+    color: #4a3f5c;
     box-shadow: 0 4px 16px rgba(255, 133, 161, 0.3);
     transition: transform 0.2s, box-shadow 0.2s, filter 0.2s;
     position: relative;
@@ -279,7 +279,7 @@
     transition: color 0.2s;
 }
 
-.btn-voltar-carrinho:hover { color: var(--lilac-mid); }
+.btn-voltar-carrinho:hover { color: #8a5ba8; }
 
 /* ====================================
    SEGURANÇA
@@ -371,7 +371,7 @@
     background: linear-gradient(135deg, var(--baby-blue), var(--baby-lilac));
     border: none;
     border-radius: 10px;
-    color: white;
+    color: #4a3f5c;
     font-family: 'Nunito', sans-serif;
     font-size: 12px;
     font-weight: 800;
@@ -430,7 +430,7 @@
 .entrega-opcao-inner i {
     font-size: 28px;
     flex-shrink: 0;
-    color: var(--lilac-mid);
+    color: #8a5ba8;
 }
 
 .entrega-opcao-inner div {
@@ -472,7 +472,7 @@
 .retirada-loja-titulo i {
     font-size: 14px;
     margin-right: 6px;
-    color: var(--pink-mid);
+    color: #c2447a;
 }
 
 .retirada-endereco-box {

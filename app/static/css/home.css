@@ -18,8 +18,8 @@
 #carouselExampleDark img {
     width: 100%;
     height: auto;
+    aspect-ratio: 1601 / 401;
     display: block;
-    object-fit: cover;
 }
 
 #carouselExampleDark .carousel-indicators {
@@ -36,26 +36,36 @@
 }
 
 @media (max-width: 768px) {
-    #carouselExampleDark {
-        max-height: 300px;
+    /* O banner aparece inteiro; em tela pequena só os controles encolhem */
+    #carouselExampleDark .carousel-indicators {
+        bottom: 0;
     }
-    #carouselExampleDark .carousel-item {
-        height: 300px;
+
+    #carouselExampleDark .carousel-indicators button {
+        width: 18px;
+        border-top-width: 6px;
+        border-bottom-width: 6px;
     }
-    #carouselExampleDark img {
-        height: 300px;
-        object-fit: cover;
+
+    #carouselExampleDark .carousel-control-prev-icon,
+    #carouselExampleDark .carousel-control-next-icon {
+        width: 1.1rem;
+        height: 1.1rem;
     }
+
+    #carouselExampleDark .carousel-control-prev { justify-content: flex-start; padding-left: 4px; }
+    #carouselExampleDark .carousel-control-next { justify-content: flex-end; padding-right: 4px; }
 }
 
 .home-categoria {
     margin: 0 auto;
-    padding: 24px 16px 72px; /* ✅ padding-bottom generoso para não grudar no footer */
+    padding: 28px 24px 36px;
 }
 
 .home-categoria-header {
     position: relative;
-    margin-bottom: 10px; /* ✅ reduzido de 20px → cards mais perto do título */
+    max-width: 1200px;
+    margin: 0 auto 10px;
     height: 50px;
     display: flex;
     align-items: center;
@@ -64,9 +74,9 @@
 
 .home-categoria-header h2 {
     font-size: 24px;
-    color: #b695c0;
+    color: #8a5ba8;
     font-weight: 800;
-    font-family: 'Calibri';
+    font-family: 'Calibri', 'Nunito', sans-serif;
     text-align: center;
     white-space: nowrap;
     overflow: hidden;
@@ -76,12 +86,12 @@
 
 .ver-mais {
     position: absolute;
-    right: 20px;
+    right: 8px;
     top: 50%;
     transform: translateY(-50%);
     text-decoration: none;
     font-size: 16px;
-    color: #ffafcc;
+    color: #b0457a;
     font-weight: 800;
     white-space: nowrap;
     font-family: 'Nunito', sans-serif;
@@ -89,7 +99,7 @@
 }
 
 .ver-mais:hover {
-    color: #c9729e;
+    color: #b0457a;
 }
 
 /* ===== REVEAL ===== */
@@ -162,13 +172,26 @@
     display: none;
 }
 
-/* ===== GRID DE PRODUTOS ===== */
+/* ===== GRID DE PRODUTOS =====
+   A base do grid e do card fica em card_produto.css. Aqui, só o que é da home:
+   cada slide tem até 4 cards, então 4 colunas ou 2x2, sem card sobrando. */
 
-.produtos-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 24px; /* ✅ aumentado de 16px para 24px */
-    padding: 0 8px;
+.carousel-categoria .produtos-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 10px 8px;
+}
+
+.home-vazio {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 28px 16px;
+    border: 1.5px dashed #cdb4db;
+    border-radius: 18px;
+    background: #fff9fc;
+    color: #7a6a8a;
+    font-family: 'Nunito', sans-serif;
+    font-weight: 600;
+    text-align: center;
 }
 
 
@@ -178,22 +201,21 @@
 
 @media (max-width: 1100px) {
     .home-categoria {
-        padding: 20px 40px 64px;
+        padding: 24px 40px 32px;
     }
 }
 
 @media (max-width: 900px) {
     .home-categoria {
-        padding: 16px 24px 56px;
+        padding: 20px 24px 28px;
     }
 
     .home-categoria-header h2 {
         font-size: 20px;
     }
 
-    .produtos-grid {
-        grid-template-columns: repeat(2, 1fr);
-        gap: 16px; /* ✅ gap maior no tablet também */
+    .carousel-categoria .produtos-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     /* ✅ Botões um pouco menos para fora no tablet */
@@ -203,33 +225,26 @@
 
 @media (max-width: 600px) {
     .home-categoria {
-        padding: 14px 20px 48px; /* ✅ padding lateral maior para dar espaço aos botões */
+        padding: 16px 16px 24px;
     }
 
     .home-categoria-header {
         height: auto;
         min-height: 40px;
-        margin-bottom: 10px;
-        padding-right: 70px;
+        margin-bottom: 4px;
+        padding: 0 80px 0 8px;
+        justify-content: flex-start;
     }
 
     .home-categoria-header h2 {
-        font-size: 16px;
+        font-size: 18px;
         max-width: 100%;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        text-align: left;
+        white-space: normal;
     }
 
     .ver-mais {
-        font-size: 12px;
-    }
-
-    /* 1 card por linha no mobile */
-    .produtos-grid {
-        grid-template-columns: 1fr;
-        gap: 14px;
-        padding: 0 4px;
+        font-size: 14px;
     }
 
     /* ✅ Botões do carrossel menores e contidos no mobile */
@@ -241,53 +256,6 @@
 
     .carousel-categoria .carousel-control-prev { left: -10px; }
     .carousel-categoria .carousel-control-next { right: -10px; }
-
-    /* Card horizontal no mobile */
-    .produto-card {
-        flex-direction: row;
-        height: 110px;
-    }
-
-    .produto-imagem {
-        width: 110px;
-        height: 110px;
-        flex-shrink: 0;
-        border-radius: 18px 0 0 18px;
-    }
-
-    .produto-card::after {
-        inset: unset;
-        left: 0;
-        top: 8%;
-        bottom: 8%;
-        right: unset;
-        width: 3px;
-        height: auto;
-        border-radius: 18px 0 0 18px;
-    }
-
-    .produto-info {
-        padding: 10px 12px;
-        justify-content: center;
-    }
-
-    .card-overlay {
-        display: none;
-    }
-
-    .card-nome {
-        font-size: 13px;
-        -webkit-line-clamp: 2;
-    }
-
-    .card-preco {
-        font-size: 14px;
-    }
-
-    .card-botao {
-        font-size: 11px;
-        padding: 6px 10px;
-    }
 
     .carousel-categoria .carousel-control-prev-icon,
     .carousel-categoria .carousel-control-next-icon {

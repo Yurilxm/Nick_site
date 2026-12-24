@@ -75,7 +75,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     function formatarMoeda(valor) {
-        return valor.toFixed(2).replace(".", ",");
+        return valor.toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
     }
 
     function atualizarResumo(isRetirada, freteExistente = null) {
@@ -576,11 +576,11 @@ document.addEventListener("DOMContentLoaded", function () {
             })
         }).then(() => {
             const subtotalEl = document.querySelector(".checkout-linha span:last-child");
-            const subtotal = parseFloat(subtotalEl?.innerText.replace("R$", "").replace(",", ".").trim() || 0);
+            const subtotal = parseFloat(subtotalEl?.innerText.replace("R$", "").replace(/\./g, "").replace(",", ".").trim() || 0);
             const frete = parseFloat(opcao.preco) || 0;
 
             if (totalEl) {
-                totalEl.textContent = `R$ ${(subtotal + frete).toFixed(2).replace(".", ",")}`;
+                totalEl.textContent = `R$ ${(subtotal + frete).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
             }
 
             setLinhaFrete(

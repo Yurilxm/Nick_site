@@ -48,7 +48,7 @@
                                 {% endif %}
                                 <div class="checkout-item-qty">Qtd: <strong>{{ item.quantidade }}</strong></div>
                             </div>
-                            <div class="checkout-item-preco">R$ {{ item.subtotal }}</div>
+                            <div class="checkout-item-preco">R$ {{ item.subtotal|moeda }}</div>
                         </li>
                         {% endfor %}
                     </ul>

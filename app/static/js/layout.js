@@ -6,9 +6,11 @@ function ajustarAlturaTopbar() {
 
     const altura = topbar.offsetHeight;
 
+    document.documentElement.style.setProperty('--altura-topbar', altura + 'px');
     siteContent.style.paddingTop = altura + 'px';
     siteContent.style.minHeight = `calc(100vh - ${altura}px)`;
 }
 
+ajustarAlturaTopbar();
 window.addEventListener('load', ajustarAlturaTopbar);
 window.addEventListener('resize', ajustarAlturaTopbar);

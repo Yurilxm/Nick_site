@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load static %}
+{% load static moeda %}
 
 {% block content %}
 <div class="produto-wrapper">
@@ -14,7 +14,7 @@
           <img id="imagem-principal" src="{{ produto.imagem.url }}" alt="{{ produto.nome }}">
         </div>  
         {% else %}
-        <img id="imagem-principal" src="{% static 'images/produto-sem-imagem.jpg' %}" alt="Sem imagem">
+        <img id="imagem-principal" src="{% static 'imagens/sem-foto.svg' %}" alt="Foto em breve">
         {% endif %}
       </div>
 
@@ -51,7 +51,7 @@
       <h1 class="produto-titulo">{{ produto.nome }}</h1>
 
       <div class="produto-preco">
-        <span class="preco-valor">R$ {{ produto.preco|floatformat:2 }}</span>
+        <span class="preco-valor">R$ {{ produto.preco|moeda }}</span>
       </div>
 
       <!-- FORM COMEÇA AQUI -->
@@ -170,13 +170,13 @@
 
 <div id="modal-galeria" class="modal-galeria">
 
-  <span class="modal-fechar">&times;</span>
+  <button type="button" class="modal-fechar" aria-label="Fechar">&times;</button>
 
-  <button class="modal-seta esquerda">&#10094;</button>
+  <button type="button" class="modal-seta esquerda" aria-label="Foto anterior">&#10094;</button>
 
-  <img id="modal-imagem" class="modal-imagem">
+  <img id="modal-imagem" class="modal-imagem" alt="">
 
-  <button class="modal-seta direita">&#10095;</button>
+  <button type="button" class="modal-seta direita" aria-label="Próxima foto">&#10095;</button>
 
 </div>
 {% endblock %}

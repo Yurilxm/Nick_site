@@ -5,7 +5,6 @@
 
 body.no-scroll {
     overflow: hidden;
-    padding-right: 15px;
 }
 
 /* ===== OVERLAY CARRINHO ===== */
@@ -90,15 +89,15 @@ body.no-scroll {
 }
 
 .toast-message.success {
-    background: linear-gradient(135deg, #e87aaa, #c96fa0);
+    background: linear-gradient(135deg, #b83f74, #8a5ba8);
 }
 
 .toast-message.info {
-    background: linear-gradient(135deg, #85c1f5, #6aadea);
+    background: linear-gradient(135deg, #3a78b5, #2f6399);
 }
 
 .toast-message.error {
-    background: linear-gradient(135deg, #f08080, #e06060);
+    background: linear-gradient(135deg, #c44a4a, #a83838);
 }
 
 @keyframes toastEntrar {
@@ -220,12 +219,21 @@ body.no-scroll {
 .toast-info small {
     font-size: 11.5px;
     font-weight: 800;
-    color: #c9729e;
+    color: #b0457a;
     text-transform: uppercase;
     letter-spacing: 0.6px;
 }
 
 /* ===== MOBILE ===== */
+@media (max-width: 768px) {
+    /* Abaixo de 16px o iPhone dá zoom na página ao tocar no campo */
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+        font-size: 16px !important;
+    }
+}
+
 @media (max-width: 600px) {
     .toast-container {
         top: auto;

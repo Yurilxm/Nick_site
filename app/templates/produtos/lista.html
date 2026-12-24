@@ -11,14 +11,12 @@
         {% if categoria %}
             <h1>{{ categoria.nome }}</h1>
             <p class="categoria-info">
-                {{ page_obj.paginator.count }} produto{{ page_obj.paginator.count|pluralize }}
-                disponível{{ page_obj.paginator.count|pluralize }}
+                {{ page_obj.paginator.count }} produto{{ page_obj.paginator.count|pluralize }} disponíve{{ page_obj.paginator.count|pluralize:"l,is" }}
             </p>
         {% else %}
             <h1>TODOS OS PRODUTOS</h1>
             <p class="categoria-info">
-                {{ page_obj.paginator.count }} produto{{ page_obj.paginator.count|pluralize }}
-                disponível{{ page_obj.paginator.count|pluralize }}
+                {{ page_obj.paginator.count }} produto{{ page_obj.paginator.count|pluralize }} disponíve{{ page_obj.paginator.count|pluralize:"l,is" }}
             </p>
         {% endif %}
     </div>
