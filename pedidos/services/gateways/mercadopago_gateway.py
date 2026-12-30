@@ -96,6 +96,7 @@ class MercadoPagoGateway:
             "transaction_amount": float(valor),
             "payment_method_id": "pix",
             "description": f"Pedido {pedido.id}",
+            "external_reference": str(pedido.id),
             "notification_url": f"{settings.SITE_URL}/pedidos/webhook/mercadopago/",
             "payer": payer,
         }
@@ -121,6 +122,7 @@ class MercadoPagoGateway:
             "installments": int(parcelas),
             "payment_method_id": payment_method_id,
             "description": f"Pedido {pedido.id}",
+            "external_reference": str(pedido.id),
             "payer": {
                 "email": pedido.usuario.email,
                 "identification": {
@@ -148,6 +150,7 @@ class MercadoPagoGateway:
             "transaction_amount": float(valor),
             "payment_method_id": "bolbradesco",
             "description": f"Pedido {pedido.id}",
+            "external_reference": str(pedido.id),
             "payer": {
                 "email": pedido.usuario.email,
                 "first_name": first_name,

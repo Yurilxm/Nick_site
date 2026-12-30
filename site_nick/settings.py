@@ -82,6 +82,9 @@ TEMPLATES = [
 WSGI_APPLICATION = 'site_nick.wsgi.application'
 
 ENVIRONMENT = config('ENVIRONMENT', default='development')
+if ENVIRONMENT not in ('development', 'production'):
+    # Um valor errado ('prod') cairia em desenvolvimento: SQLite, sem MFA e sem rate limiting.
+    raise ImproperlyConfigured("ENVIRONMENT deve ser 'development' ou 'production'.")
 if ENVIRONMENT == 'production' and DEBUG:
     raise ImproperlyConfigured('DEBUG=True não é permitido com ENVIRONMENT=production.')
 

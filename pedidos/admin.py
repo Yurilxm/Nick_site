@@ -30,11 +30,11 @@ class PedidoItemInline(admin.TabularInline):
 
         linhas = []
         for chave, valor in obj.opcoes.items():
-            try:
-                opcao = Opcao.objects.get(id=valor)
-                valor_final = opcao.nome
-            except Opcao.DoesNotExist:
-                valor_final = valor
+            # O valor vem do cliente: texto livre ou lista de IDs de opção.
+            valores = [str(v) for v in (valor if isinstance(valor, list) else [valor])]
+            ids = [v for v in valores if v.isdecimal()] if isinstance(valor, list) else []
+            nomes = {str(o.id): o.nome for o in Opcao.objects.filter(id__in=ids)}
+            valor_final = ", ".join(nomes.get(v, v) for v in valores)
             linhas.append(format_html(
                 "<b>{}</b>: {}<br>",
                 chave.capitalize(),

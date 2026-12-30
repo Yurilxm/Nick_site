@@ -293,8 +293,9 @@ def pagamento(request):
                     bandeira = request.POST.get("card_bandeira", "visa")
                     pagamento_obj = criar_pagamento_cartao(pedido, token, parcelas, bandeira)
 
-                    if pagamento_obj.status == "aprovado":
-                        if pedido.status != "pago":
+                    if pagamento_obj.status in ("aprovado", "pendente"):
+                        aprovado = pagamento_obj.status == "aprovado"
+                        if aprovado and pedido.status != "pago":
                             pedido.status = "pago"
                             pedido.save()  # o save() já envia o e-mail de confirmação
 
@@ -305,11 +306,15 @@ def pagamento(request):
                         request.session.pop("tipo_entrega", None)
                         request.session.pop("whatsapp_retirada", None)
                         remover_da_sessao(request)
-                        logger.info(f'Pagamento cartão aprovado: pedido={pedido.id}, user={request.user.id}')
-                        return redirect("pedidos:pedido_confirmado", pedido_id=pedido.id)
+                        logger.info(f'Pagamento cartão {pagamento_obj.status}: pedido={pedido.id}, user={request.user.id}')
+                        if aprovado:
+                            return redirect("pedidos:pedido_confirmado", pedido_id=pedido.id)
+                        # Em análise: voltar ao pagamento com o carrinho cheio levaria a pagar duas vezes.
+                        messages.info(request, "Seu pagamento está em análise. Não é preciso pagar de novo: "
+                                               "acompanhe o pedido por aqui.")
+                        return redirect("pedidos:pedido_detalhe", pedido_id=pedido.id)
 
-                    if pagamento_obj.status == "recusado":
-                        cancelar_pedido_sem_pagamento(pedido)
+                    cancelar_pedido_sem_pagamento(pedido)
                     return redirect("pedidos:pagamento")
 
             except CupomInvalido as e:

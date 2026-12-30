@@ -1,8 +1,10 @@
+from collections import Counter
 from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from pedidos.models import Pedido, PedidoItem
 from pedidos.services.cupom_service import calcular_desconto, conferir_reserva
+from produtos.models import Produto
 import logging
 
 logger = logging.getLogger(__name__)
@@ -59,17 +61,23 @@ def criar_pedido(usuario, carrinho, frete, endereco, cpf=None, cupom=None):
             desconto = calcular_desconto(cupom, total_produtos)
 
             # Bloqueia produtos com controle de estoque que estão no carrinho
-            produtos_com_estoque = []
+            # Soma por produto: personalizações diferentes ocupam linhas separadas do
+            # carrinho, e conferir cada linha sozinha venderia mais do que existe.
+            quantidades = Counter()
             for item in itens:
                 if item.produto.controlar_estoque:
-                    # Bloqueia a linha do produto para atualização
-                    produto_bloqueado = item.produto.__class__.objects.select_for_update().get(pk=item.produto.pk)
-                    if produto_bloqueado.estoque < item.quantidade:
-                        raise ValidationError(
-                            f"Estoque insuficiente para {produto_bloqueado.nome}. "
-                            f"Disponível: {produto_bloqueado.estoque}, solicitado: {item.quantidade}"
-                        )
-                    produtos_com_estoque.append((produto_bloqueado, item.quantidade))
+                    quantidades[item.produto_id] += item.quantidade
+
+            produtos_com_estoque = []
+            # Ordem fixa: dois pedidos com os mesmos produtos não travam um ao outro.
+            for produto_id, quantidade in sorted(quantidades.items()):
+                produto_bloqueado = Produto.objects.select_for_update().get(pk=produto_id)
+                if produto_bloqueado.estoque < quantidade:
+                    raise ValidationError(
+                        f"Estoque insuficiente para {produto_bloqueado.nome}. "
+                        f"Disponível: {produto_bloqueado.estoque}, solicitado: {quantidade}"
+                    )
+                produtos_com_estoque.append((produto_bloqueado, quantidade))
 
             # ✅ CRIA O PEDIDO
             pedido = Pedido.objects.create(
@@ -131,8 +139,6 @@ def reservar_estoque_novamente(pedido):
     Baixa outra vez o estoque de um pedido pago após expirar. Se já foi vendido,
     zera e avisa: o cliente pagou, então a equipe precisa repor ou estornar.
     """
-    from produtos.models import Produto
-
     for item in pedido.itens.all():
         produto = Produto.objects.select_for_update().get(pk=item.produto_id)
         if not produto.controlar_estoque:
@@ -148,8 +154,6 @@ def liberar_estoque_pedido(pedido):
     Libera o estoque reservado por um pedido (ex.: cancelamento).
     Deve ser chamado dentro de uma transação se necessário.
     """
-    from produtos.models import Produto
-
     for item in pedido.itens.select_related("produto"):
         if item.produto.controlar_estoque:
             try:
