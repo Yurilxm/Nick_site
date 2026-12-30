@@ -4,7 +4,7 @@
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Supabase](https://img.shields.io/badge/Supabase-Ready-3ECF8E?logo=supabase&logoColor=white)](https://supabase.com/)
-[![Tests](https://img.shields.io/badge/Tests-230%2B%20tests-brightgreen)](https://github.com/)
+[![Testes](https://github.com/Yurilxm/Nick_site/actions/workflows/testes.yml/badge.svg?branch=main)](https://github.com/Yurilxm/Nick_site/actions/workflows/testes.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](#-licença)
 
 E-commerce completo para **Mimos da Nick Personalizados** — loja de produtos personalizados artesanais. Desenvolvido com Django 6.1, preparado para produção no **Render** com banco **Supabase (PostgreSQL gerenciado)**, integração **Mercado Pago** (PIX, cartão, boleto), **Melhor Envio** para frete, **Cloudinary** para mídia e **Whitenoise** para estáticos.
@@ -21,7 +21,7 @@ E-commerce completo para **Mimos da Nick Personalizados** — loja de produtos p
 | **Observabilidade** | Health check `/pedidos/health/` (`SELECT 1`); GitHub Actions: keep-alive a cada 6 horas e expiração de PIX a cada 30 minutos |
 | **Admin em tempo real** | Painel "Pedidos ao Vivo" no changelist do admin — polling 15s via `fetch()`, highlight visual de pedidos novos pagos |
 | **Connection Pooling** | Auto-detecta Supabase Pooler (PgBouncer porta 6543): `CONN_MAX_AGE=0`, `DISABLE_SERVER_SIDE_CURSORS=True`, `sslmode=require` |
-| **Testes** | Mais de 230 testes (Django TestCase) cobrindo: estoque, webhooks, checkout, PIX, cupom, MFA, permissões, telas de acesso, PDF, health check e live orders |
+| **Testes** | Mais de 240 testes (Django TestCase e Playwright), rodados no GitHub a cada push, cobrindo: estoque, webhooks, checkout, PIX, cupom, MFA, permissões, telas de acesso, PDF, health check e live orders |
 
 ---
 
@@ -40,7 +40,7 @@ Nick_site/
 ├── marketing/              # Newsletter e página Sobre
 ├── site_nick/              # Settings, storage (Cloudinary), filtro de logs, IP do cliente
 ├── templates/              # Admin (login, MFA, live orders), e-mails e páginas de erro
-├── .github/workflows/      # keep-alive.yml e expirar-pix.yml
+├── .github/workflows/      # testes.yml, keep-alive.yml e expirar-pix.yml
 ├── Dockerfile              # Alternativa ao Render (python:3.14-slim)
 ├── requirements.txt
 ├── requirements-dev.txt
@@ -66,7 +66,7 @@ Nick_site/
 | **Email** | SMTP (Gmail) com templates HTML |
 | **Rate Limiting** | `django-ratelimit` 4.1.0 (Redis opcional via `REDIS_URL`) |
 | **Deploy** | Render (Gunicorn + Whitenoise) + Supabase (DB) |
-| **CI/CD** | GitHub Actions (keep-alive e expiração de PIX); deploy automático do Render a cada push na `main` |
+| **CI/CD** | GitHub Actions (testes a cada push, keep-alive e expiração de PIX); deploy automático do Render a cada push na `main` |
 
 ---
 
@@ -197,14 +197,15 @@ GET /pedidos/health/
 ```
 **Resposta degradada (503):** `"database": "error"`
 
-### Workflows Agendados (GitHub Actions)
+### Workflows (GitHub Actions)
 
 | Workflow | Frequência | Secrets do repositório | Função |
 |----------|------------|------------------------|--------|
+| `testes.yml` | a cada push | nenhum | Confere migrações, roda os testes com navegador e o `check --deploy` |
 | `keep-alive.yml` | a cada 6 h | `APP_HEALTH_URL` | Consulta o health check e mantém o Supabase ativo |
 | `expirar-pix.yml` | a cada 30 min | `APP_HEALTH_URL`, `TAREFAS_TOKEN` | Cancela PIX vencidos e devolve o estoque |
 
-`TAREFAS_TOKEN` precisa ter o mesmo valor no Render e no GitHub. Os dois workflows podem ser executados à mão em **Actions → Run workflow**. O GitHub pode desativar agendamentos de repositórios públicos após 60 dias sem atividade; se isso ocorrer, reative na aba Actions.
+`TAREFAS_TOKEN` precisa ter o mesmo valor no Render e no GitHub. Os três workflows podem ser executados à mão em **Actions → Run workflow**. O GitHub pode desativar agendamentos de repositórios públicos após 60 dias sem atividade; se isso ocorrer, reative na aba Actions.
 
 **Keep-alive** (`.github/workflows/keep-alive.yml`):
 - Executa a cada **6 horas** (`23 */6 * * *`); a cadência antiga de 3 dias não evitou a pausa
@@ -282,7 +283,7 @@ Consulte **`.env.example`** para versão documentada completa.
 | `DEBUG` | ✅ | `True` dev / `False` prod |
 | `ALLOWED_HOSTS` | ✅ | CSV: `localhost,127.0.0.1,seudominio.com,.onrender.com` |
 | `CSRF_TRUSTED_ORIGINS` | ✅ | CSV: `https://seudominio.com,https://*.onrender.com` |
-| `ENVIRONMENT` | ✅ | `development` ou `production` |
+| `ENVIRONMENT` | ✅ | `development` ou `production`; qualquer outro valor impede a subida |
 
 ### Banco de Dados (Supabase **recomendado**)
 
@@ -362,6 +363,7 @@ python manage.py test -v 2
 | `pedidos/tests.py` | Webhook, estoque, PDF, health check, pedidos ao vivo |
 | `pedidos/tests_fluxos.py` | PIX, cartão, boleto, expiração, e-mail de envio, permissões, rate limit |
 | `pedidos/tests_seguranca.py` | Regressões de segurança: frete, pagamento, webhook, códigos, logs |
+| `pedidos/tests_revisao.py` | Estoque somado por produto, falha na consulta ao Mercado Pago, cartão em análise, configuração |
 | `pedidos/tests_cupom.py` | Cupom: cálculo no servidor, uso único, liberação, valor cobrado |
 | `produtos/tests_banner.py` | Arte de celular: cadastro, validação e volta à arte padrão |
 | `carrinho/tests.py`, `carrinho/tests_e2e.py` | Carrinho, sincronização do checkout e teste em navegador |
