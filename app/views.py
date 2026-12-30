@@ -229,7 +229,7 @@ def verify_email_view(request, uidb64, token):
             request.session['user_id'] = user.id
             return redirect('verification_email')
 
-    except (User.DoesNotExist, EmailVerificationToken.DoesNotExist, ValueError):
+    except (User.DoesNotExist, EmailVerificationToken.DoesNotExist, ValueError, ValidationError):
         messages.error(request, 'Link de verificação inválido.')
         return redirect('login')
 

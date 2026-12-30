@@ -25,7 +25,8 @@ Remove-Item Env:ENVIRONMENT, Env:DEBUG, Env:DB_HOST
 ## Ambientes
 
 - `ENVIRONMENT=development` (padrão): SQLite, rate limiting e MFA desligados (`ADMIN_MFA=True` liga o MFA).
-- `ENVIRONMENT=production`: Supabase via Transaction Pooler (porta 6543). Recusa subir com `DEBUG=True`.
+- `ENVIRONMENT=production`: Supabase via Transaction Pooler (porta 6543). Recusa subir com `DEBUG=True`. Qualquer outro valor de `ENVIRONMENT` também impede a subida.
+- `check --deploy` avisa (`pedidos.W001`) se faltar `MERCADO_PAGO_WEBHOOK_SECRET` em produção.
 - `python manage.py resetar_mfa <usuario>` age no banco do ambiente atual; para produção veja o README. Só com pedido explícito.
 - O build do Render aplica as migrações a cada deploy (cupom: `pedidos.0009` e `0010`; banner: `produtos.0014`).
 - `MERCADO_PAGO_WEBHOOK_SECRET` ainda pendente em produção (dez/2026): sem ele o webhook recusa toda notificação.
@@ -39,7 +40,7 @@ Remove-Item Env:ENVIRONMENT, Env:DEBUG, Env:DB_HOST
 - `produtos/`, `marketing/`: catálogo, avaliações, newsletter.
 - `site_nick/`: settings, storage Cloudinary, filtro de logs, IP do cliente.
 
-- `.github/workflows/`: keep-alive (6 h) e expiração de PIX (30 min, usa `TAREFAS_TOKEN`).
+- `.github/workflows/`: `testes.yml` (todo push: migrações, testes com navegador e `check --deploy`), keep-alive (6 h) e expiração de PIX (30 min, usa `TAREFAS_TOKEN`).
 
 `templates/admin/login.html`, `admin/mfa.html` e as páginas de erro (`aviso.html`) não herdam de `base.html`; usam `admin/css/custom_login.css`.
 
@@ -55,6 +56,8 @@ O estado do checkout (endereço, frete, tipo de entrega, código do cupom) fica 
 - Preço e frete nunca vêm do navegador. Grave frete só por `registrar_frete()` em `carrinho/views.py`.
 - Cupom: a sessão guarda só o código. Validade e desconto saem de `pedidos/services/cupom_service.py`, e `criar_pedido()` confere de novo dentro da transação. Desconto só sobre produtos. `PRIMEIRACOMPRA` (5%) nasce na migração `pedidos.0010`.
 - Total do pedido = produtos - `desconto` + frete. Para exibir o que foi cobrado use `pedido.valor_cobrado` (inclui os 5% do Pix); para o frete, `pedido.valor_frete`.
+- Estoque se confere pela soma do produto no carrinho, não por linha: personalizações diferentes ocupam linhas separadas.
+- Webhook: erro na consulta ao Mercado Pago responde 500, para ele reenviar. Só pagamento que não existe (404) ou sem registro local responde 200.
 - Pedido não pago que falha deve passar por `cancelar_pedido_sem_pagamento()`, que devolve o estoque uma única vez.
 - Para IP use `site_nick.client_ip.obter_ip`; `REMOTE_ADDR` no Render é o proxy.
 - Redirecione para URL do usuário só com `_destino_seguro()` em `app/views.py`.

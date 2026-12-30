@@ -1,0 +1,63 @@
+name: Testes
+
+# Para o Render só publicar com estes testes verdes, em Settings > Build & Deploy
+# deixe Auto-Deploy em "After CI Checks Pass".
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+# Valores falsos: os testes não usam serviço nem banco real.
+env:
+  ENVIRONMENT: development
+  DEBUG: 'True' # com False, o redirecionamento para HTTPS quebraria os testes
+  SECRET_KEY: chave-falsa-usada-somente-nos-testes-0123456789-abcdefghijklmnopqrstuvwxyz
+  MERCADO_PAGO_ACCESS_TOKEN: teste
+  MERCADO_PAGO_PUBLIC_KEY: teste
+  MERCADO_PAGO_WEBHOOK_SECRET: teste
+  EMAIL_HOST_USER: teste
+  EMAIL_HOST_PASSWORD: teste
+  CLOUDINARY_CLOUD_NAME: teste
+  CLOUDINARY_API_KEY: teste
+  CLOUDINARY_API_SECRET: teste
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+          cache: pip
+      - name: Instalar dependências
+        run: python -m pip install -r requirements.txt playwright==1.66.1
+      - name: Instalar o navegador dos testes de tela
+        run: python -m playwright install --with-deps chromium
+      - name: Migrações em dia com os modelos
+        run: python manage.py makemigrations --check --dry-run
+      - name: Arquivos estáticos
+        run: python manage.py collectstatic --noinput
+      - name: Testes
+        run: python manage.py test
+      - name: Configuração de produção
+        env:
+          ENVIRONMENT: production
+          DEBUG: 'False'
+          ALLOWED_HOSTS: example.com
+          DB_HOST: localhost
+          DB_NAME: teste
+          DB_USER: teste
+          DB_PASSWORD: teste
+        run: python manage.py check --deploy --fail-level WARNING

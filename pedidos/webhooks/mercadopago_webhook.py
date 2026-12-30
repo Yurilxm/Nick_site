@@ -108,9 +108,17 @@ def webhook_mercadopago(request):
     # Busca o pagamento no Mercado Pago para obter status atualizado
     try:
         payment_info = sdk.payment().get(payment_id)
-        status_mp = payment_info["response"]["status"]
+        resposta = payment_info["response"]
+        status_mp = resposta["status"]
+        http = payment_info.get("status", 200)
     except Exception as e:
         logger.exception(f"Erro ao consultar pagamento {payment_id} no Mercado Pago: {e}")
+        return HttpResponse(status=500)
+
+    # O SDK não lança exceção em erro HTTP. Responder 200 faria o Mercado Pago não
+    # reenviar o aviso. No 404 (ex.: simulação do painel) não há o que reenviar.
+    if http >= 400 and http != 404:
+        logger.error(f"Webhook Mercado Pago: consulta ao pagamento {payment_id} respondeu HTTP {http}")
         return HttpResponse(status=500)
 
     # Idempotência: busca nosso registro de pagamento pelo transaction_id
@@ -122,7 +130,15 @@ def webhook_mercadopago(request):
             ).first()
 
             if not pagamento:
-                logger.warning(f"Webhook Mercado Pago: pagamento não encontrado localmente (payment_id={payment_id})")
+                if status_mp == "approved":
+                    # Cobrança feita cuja resposta se perdeu: alguém precisa conferir ou estornar.
+                    referencia = str(resposta.get("external_reference") or "")
+                    logger.error(
+                        f"Webhook Mercado Pago: pagamento aprovado sem registro local, "
+                        f"pedido={referencia if referencia.isdigit() else '?'}, payment_id={payment_id}"
+                    )
+                else:
+                    logger.warning(f"Webhook Mercado Pago: pagamento não encontrado localmente (payment_id={payment_id})")
                 return HttpResponse(status=200)
 
             # Processa a mudança de status
